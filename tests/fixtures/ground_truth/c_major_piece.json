@@ -1,0 +1,281 @@
+{
+  "id": "c_major_piece",
+  "title": "C-major diatonic study",
+  "duration_s": 31.91,
+  "bpm": 120,
+  "roles": [
+    "c_major_piece",
+    "scale_major"
+  ],
+  "tags": [
+    "clean-key-oracle",
+    "diatonic"
+  ],
+  "midi_path": "midi/c_major_piece.mid",
+  "note_events_path": "note_events/c_major_piece.json",
+  "keys": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "label": "C major",
+      "tonic": "C",
+      "mode": "major"
+    }
+  ],
+  "sections": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "key": "C major",
+      "chords": [
+        {
+          "start_s": 0.0,
+          "end_s": 2.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 2.0,
+          "end_s": 4.0,
+          "root": "F",
+          "quality": "maj",
+          "label": "Fmaj"
+        },
+        {
+          "start_s": 4.0,
+          "end_s": 6.0,
+          "root": "G",
+          "quality": "7",
+          "label": "G7"
+        },
+        {
+          "start_s": 6.0,
+          "end_s": 8.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 8.0,
+          "end_s": 10.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 10.0,
+          "end_s": 12.0,
+          "root": "F",
+          "quality": "maj",
+          "label": "Fmaj"
+        },
+        {
+          "start_s": 12.0,
+          "end_s": 14.0,
+          "root": "G",
+          "quality": "7",
+          "label": "G7"
+        },
+        {
+          "start_s": 14.0,
+          "end_s": 16.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 16.0,
+          "end_s": 18.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 18.0,
+          "end_s": 20.0,
+          "root": "F",
+          "quality": "maj",
+          "label": "Fmaj"
+        },
+        {
+          "start_s": 20.0,
+          "end_s": 22.0,
+          "root": "G",
+          "quality": "7",
+          "label": "G7"
+        },
+        {
+          "start_s": 22.0,
+          "end_s": 24.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 24.0,
+          "end_s": 26.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 26.0,
+          "end_s": 28.0,
+          "root": "F",
+          "quality": "maj",
+          "label": "Fmaj"
+        },
+        {
+          "start_s": 28.0,
+          "end_s": 30.0,
+          "root": "G",
+          "quality": "7",
+          "label": "G7"
+        },
+        {
+          "start_s": 30.0,
+          "end_s": 32.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        }
+      ],
+      "scales": [
+        {
+          "start_s": 0.0,
+          "end_s": 32.0,
+          "root": "C",
+          "kind": "major",
+          "label": "C major"
+        }
+      ]
+    }
+  ],
+  "chords": [
+    {
+      "start_s": 0.0,
+      "end_s": 2.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 2.0,
+      "end_s": 4.0,
+      "root": "F",
+      "quality": "maj",
+      "label": "Fmaj"
+    },
+    {
+      "start_s": 4.0,
+      "end_s": 6.0,
+      "root": "G",
+      "quality": "7",
+      "label": "G7"
+    },
+    {
+      "start_s": 6.0,
+      "end_s": 8.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 8.0,
+      "end_s": 10.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 10.0,
+      "end_s": 12.0,
+      "root": "F",
+      "quality": "maj",
+      "label": "Fmaj"
+    },
+    {
+      "start_s": 12.0,
+      "end_s": 14.0,
+      "root": "G",
+      "quality": "7",
+      "label": "G7"
+    },
+    {
+      "start_s": 14.0,
+      "end_s": 16.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 16.0,
+      "end_s": 18.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 18.0,
+      "end_s": 20.0,
+      "root": "F",
+      "quality": "maj",
+      "label": "Fmaj"
+    },
+    {
+      "start_s": 20.0,
+      "end_s": 22.0,
+      "root": "G",
+      "quality": "7",
+      "label": "G7"
+    },
+    {
+      "start_s": 22.0,
+      "end_s": 24.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 24.0,
+      "end_s": 26.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 26.0,
+      "end_s": 28.0,
+      "root": "F",
+      "quality": "maj",
+      "label": "Fmaj"
+    },
+    {
+      "start_s": 28.0,
+      "end_s": 30.0,
+      "root": "G",
+      "quality": "7",
+      "label": "G7"
+    },
+    {
+      "start_s": 30.0,
+      "end_s": 32.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    }
+  ],
+  "scales": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "root": "C",
+      "kind": "major",
+      "label": "C major"
+    }
+  ],
+  "form": {
+    "label": "periodic diatonic progression"
+  }
+}

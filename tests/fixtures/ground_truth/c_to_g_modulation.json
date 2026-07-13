@@ -1,0 +1,541 @@
+{
+  "id": "c_to_g_modulation",
+  "title": "C to G modulation",
+  "duration_s": 63.91,
+  "bpm": 120,
+  "roles": [
+    "c_to_g_modulation",
+    "scale_major"
+  ],
+  "tags": [
+    "modulation-oracle"
+  ],
+  "midi_path": "midi/c_to_g_modulation.mid",
+  "note_events_path": "note_events/c_to_g_modulation.json",
+  "modulations": [
+    {
+      "from": "C major",
+      "to": "G major",
+      "change_s": 32.0
+    }
+  ],
+  "keys": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "label": "C major",
+      "tonic": "C",
+      "mode": "major"
+    },
+    {
+      "start_s": 32.0,
+      "end_s": 64.0,
+      "label": "G major",
+      "tonic": "G",
+      "mode": "major"
+    }
+  ],
+  "sections": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "key": "C major",
+      "chords": [
+        {
+          "start_s": 0.0,
+          "end_s": 2.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 2.0,
+          "end_s": 4.0,
+          "root": "F",
+          "quality": "maj",
+          "label": "Fmaj"
+        },
+        {
+          "start_s": 4.0,
+          "end_s": 6.0,
+          "root": "G",
+          "quality": "7",
+          "label": "G7"
+        },
+        {
+          "start_s": 6.0,
+          "end_s": 8.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 8.0,
+          "end_s": 10.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 10.0,
+          "end_s": 12.0,
+          "root": "F",
+          "quality": "maj",
+          "label": "Fmaj"
+        },
+        {
+          "start_s": 12.0,
+          "end_s": 14.0,
+          "root": "G",
+          "quality": "7",
+          "label": "G7"
+        },
+        {
+          "start_s": 14.0,
+          "end_s": 16.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 16.0,
+          "end_s": 18.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 18.0,
+          "end_s": 20.0,
+          "root": "F",
+          "quality": "maj",
+          "label": "Fmaj"
+        },
+        {
+          "start_s": 20.0,
+          "end_s": 22.0,
+          "root": "G",
+          "quality": "7",
+          "label": "G7"
+        },
+        {
+          "start_s": 22.0,
+          "end_s": 24.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 24.0,
+          "end_s": 26.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 26.0,
+          "end_s": 28.0,
+          "root": "F",
+          "quality": "maj",
+          "label": "Fmaj"
+        },
+        {
+          "start_s": 28.0,
+          "end_s": 30.0,
+          "root": "G",
+          "quality": "7",
+          "label": "G7"
+        },
+        {
+          "start_s": 30.0,
+          "end_s": 32.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        }
+      ],
+      "scales": [
+        {
+          "start_s": 0.0,
+          "end_s": 32.0,
+          "root": "C",
+          "kind": "major",
+          "label": "C major"
+        }
+      ]
+    },
+    {
+      "start_s": 32.0,
+      "end_s": 64.0,
+      "key": "G major",
+      "chords": [
+        {
+          "start_s": 32.0,
+          "end_s": 34.0,
+          "root": "G",
+          "quality": "maj",
+          "label": "Gmaj"
+        },
+        {
+          "start_s": 34.0,
+          "end_s": 36.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 36.0,
+          "end_s": 38.0,
+          "root": "D",
+          "quality": "7",
+          "label": "D7"
+        },
+        {
+          "start_s": 38.0,
+          "end_s": 40.0,
+          "root": "G",
+          "quality": "maj",
+          "label": "Gmaj"
+        },
+        {
+          "start_s": 40.0,
+          "end_s": 42.0,
+          "root": "G",
+          "quality": "maj",
+          "label": "Gmaj"
+        },
+        {
+          "start_s": 42.0,
+          "end_s": 44.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 44.0,
+          "end_s": 46.0,
+          "root": "D",
+          "quality": "7",
+          "label": "D7"
+        },
+        {
+          "start_s": 46.0,
+          "end_s": 48.0,
+          "root": "G",
+          "quality": "maj",
+          "label": "Gmaj"
+        },
+        {
+          "start_s": 48.0,
+          "end_s": 50.0,
+          "root": "G",
+          "quality": "maj",
+          "label": "Gmaj"
+        },
+        {
+          "start_s": 50.0,
+          "end_s": 52.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 52.0,
+          "end_s": 54.0,
+          "root": "D",
+          "quality": "7",
+          "label": "D7"
+        },
+        {
+          "start_s": 54.0,
+          "end_s": 56.0,
+          "root": "G",
+          "quality": "maj",
+          "label": "Gmaj"
+        },
+        {
+          "start_s": 56.0,
+          "end_s": 58.0,
+          "root": "G",
+          "quality": "maj",
+          "label": "Gmaj"
+        },
+        {
+          "start_s": 58.0,
+          "end_s": 60.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 60.0,
+          "end_s": 62.0,
+          "root": "D",
+          "quality": "7",
+          "label": "D7"
+        },
+        {
+          "start_s": 62.0,
+          "end_s": 64.0,
+          "root": "G",
+          "quality": "maj",
+          "label": "Gmaj"
+        }
+      ],
+      "scales": [
+        {
+          "start_s": 32.0,
+          "end_s": 64.0,
+          "root": "G",
+          "kind": "major",
+          "label": "G major"
+        }
+      ]
+    }
+  ],
+  "chords": [
+    {
+      "start_s": 0.0,
+      "end_s": 2.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 2.0,
+      "end_s": 4.0,
+      "root": "F",
+      "quality": "maj",
+      "label": "Fmaj"
+    },
+    {
+      "start_s": 4.0,
+      "end_s": 6.0,
+      "root": "G",
+      "quality": "7",
+      "label": "G7"
+    },
+    {
+      "start_s": 6.0,
+      "end_s": 8.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 8.0,
+      "end_s": 10.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 10.0,
+      "end_s": 12.0,
+      "root": "F",
+      "quality": "maj",
+      "label": "Fmaj"
+    },
+    {
+      "start_s": 12.0,
+      "end_s": 14.0,
+      "root": "G",
+      "quality": "7",
+      "label": "G7"
+    },
+    {
+      "start_s": 14.0,
+      "end_s": 16.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 16.0,
+      "end_s": 18.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 18.0,
+      "end_s": 20.0,
+      "root": "F",
+      "quality": "maj",
+      "label": "Fmaj"
+    },
+    {
+      "start_s": 20.0,
+      "end_s": 22.0,
+      "root": "G",
+      "quality": "7",
+      "label": "G7"
+    },
+    {
+      "start_s": 22.0,
+      "end_s": 24.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 24.0,
+      "end_s": 26.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 26.0,
+      "end_s": 28.0,
+      "root": "F",
+      "quality": "maj",
+      "label": "Fmaj"
+    },
+    {
+      "start_s": 28.0,
+      "end_s": 30.0,
+      "root": "G",
+      "quality": "7",
+      "label": "G7"
+    },
+    {
+      "start_s": 30.0,
+      "end_s": 32.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 32.0,
+      "end_s": 34.0,
+      "root": "G",
+      "quality": "maj",
+      "label": "Gmaj"
+    },
+    {
+      "start_s": 34.0,
+      "end_s": 36.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 36.0,
+      "end_s": 38.0,
+      "root": "D",
+      "quality": "7",
+      "label": "D7"
+    },
+    {
+      "start_s": 38.0,
+      "end_s": 40.0,
+      "root": "G",
+      "quality": "maj",
+      "label": "Gmaj"
+    },
+    {
+      "start_s": 40.0,
+      "end_s": 42.0,
+      "root": "G",
+      "quality": "maj",
+      "label": "Gmaj"
+    },
+    {
+      "start_s": 42.0,
+      "end_s": 44.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 44.0,
+      "end_s": 46.0,
+      "root": "D",
+      "quality": "7",
+      "label": "D7"
+    },
+    {
+      "start_s": 46.0,
+      "end_s": 48.0,
+      "root": "G",
+      "quality": "maj",
+      "label": "Gmaj"
+    },
+    {
+      "start_s": 48.0,
+      "end_s": 50.0,
+      "root": "G",
+      "quality": "maj",
+      "label": "Gmaj"
+    },
+    {
+      "start_s": 50.0,
+      "end_s": 52.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 52.0,
+      "end_s": 54.0,
+      "root": "D",
+      "quality": "7",
+      "label": "D7"
+    },
+    {
+      "start_s": 54.0,
+      "end_s": 56.0,
+      "root": "G",
+      "quality": "maj",
+      "label": "Gmaj"
+    },
+    {
+      "start_s": 56.0,
+      "end_s": 58.0,
+      "root": "G",
+      "quality": "maj",
+      "label": "Gmaj"
+    },
+    {
+      "start_s": 58.0,
+      "end_s": 60.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 60.0,
+      "end_s": 62.0,
+      "root": "D",
+      "quality": "7",
+      "label": "D7"
+    },
+    {
+      "start_s": 62.0,
+      "end_s": 64.0,
+      "root": "G",
+      "quality": "maj",
+      "label": "Gmaj"
+    }
+  ],
+  "scales": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "root": "C",
+      "kind": "major",
+      "label": "C major"
+    },
+    {
+      "start_s": 32.0,
+      "end_s": 64.0,
+      "root": "G",
+      "kind": "major",
+      "label": "G major"
+    }
+  ],
+  "form": {
+    "label": "binary modulation study"
+  }
+}

@@ -1,0 +1,298 @@
+{
+  "schema_version": 1,
+  "generated_by": "tests/fixtures/generate_fixtures.py",
+  "generator_seed": 20260709,
+  "bpm": 120,
+  "sample_rate_hz": 44100,
+  "soundfont": {
+    "preferred_file": "GeneralUser_GS_v1.471.sf2",
+    "fetch_script": "fetch_soundfont.sh",
+    "source_url": "https://raw.githubusercontent.com/ROCKNIX/generaluser-gs/main/GeneralUser%20GS%20v1.471.sf2"
+  },
+  "required_coverage": {
+    "roles": [
+      "c_major_piece",
+      "a_minor_piece",
+      "d_dorian_canonical",
+      "d_dorian_bass_removed",
+      "f_12_bar_blues",
+      "c_to_g_modulation",
+      "block_chord_progression",
+      "arpeggiated_chord_progression",
+      "long_form_3min",
+      "harmonically_stable_20s"
+    ],
+    "chord_qualities": [
+      "maj",
+      "min",
+      "dim",
+      "aug",
+      "7",
+      "maj7",
+      "m7",
+      "m7b5"
+    ],
+    "scale_kinds": [
+      "major",
+      "major_pentatonic",
+      "minor_pentatonic",
+      "blues",
+      "dorian",
+      "mixolydian"
+    ],
+    "degradation": {
+      "noise_snr_db_max": 20.0,
+      "band_limit_hz": [
+        150,
+        8000
+      ],
+      "detune_cents_range": [
+        20,
+        40
+      ],
+      "small_room_ir": true
+    }
+  },
+  "coverage": {
+    "roles": [
+      "a_minor_piece",
+      "arpeggiated_chord_progression",
+      "block_chord_progression",
+      "blue_note_gestures",
+      "c_major_piece",
+      "c_to_g_modulation",
+      "chord_vocabulary_complete",
+      "d_dorian_bass_removed",
+      "d_dorian_canonical",
+      "f_12_bar_blues",
+      "harmonically_stable_20s",
+      "long_form_3min",
+      "scale_blues",
+      "scale_dorian",
+      "scale_major",
+      "scale_major_pentatonic",
+      "scale_minor_pentatonic",
+      "scale_mixolydian",
+      "scale_natural_minor",
+      "symbolic_bass_contrast"
+    ],
+    "chord_qualities": [
+      "7",
+      "aug",
+      "dim",
+      "m7",
+      "m7b5",
+      "maj",
+      "maj7",
+      "min"
+    ],
+    "scale_kinds": [
+      "blues",
+      "dorian",
+      "major",
+      "major_pentatonic",
+      "minor_pentatonic",
+      "mixolydian",
+      "natural_minor"
+    ]
+  },
+  "fixtures": [
+    {
+      "id": "c_major_piece",
+      "title": "C-major diatonic study",
+      "duration_s": 31.91,
+      "roles": [
+        "c_major_piece",
+        "scale_major"
+      ],
+      "tags": [
+        "clean-key-oracle",
+        "diatonic"
+      ],
+      "midi_path": "midi/c_major_piece.mid",
+      "ground_truth_path": "ground_truth/c_major_piece.json",
+      "note_events_path": "note_events/c_major_piece.json",
+      "clean_audio_path": "renders/clean/c_major_piece.wav",
+      "degraded_audio_path": "renders/degraded/c_major_piece.wav",
+      "clean_encoded_paths": [
+        "renders/clean/c_major_piece.mp3",
+        "renders/clean/c_major_piece.m4a"
+      ],
+      "degraded_encoded_paths": []
+    },
+    {
+      "id": "a_minor_piece",
+      "title": "A-minor study",
+      "duration_s": 31.91,
+      "roles": [
+        "a_minor_piece",
+        "scale_natural_minor"
+      ],
+      "tags": [
+        "minor-key-oracle"
+      ],
+      "midi_path": "midi/a_minor_piece.mid",
+      "ground_truth_path": "ground_truth/a_minor_piece.json",
+      "note_events_path": "note_events/a_minor_piece.json",
+      "clean_audio_path": "renders/clean/a_minor_piece.wav",
+      "degraded_audio_path": "renders/degraded/a_minor_piece.wav",
+      "clean_encoded_paths": [],
+      "degraded_encoded_paths": []
+    },
+    {
+      "id": "d_dorian_canonical",
+      "title": "Canonical D-dorian bass-aware scenario",
+      "duration_s": 31.9,
+      "roles": [
+        "d_dorian_canonical",
+        "scale_dorian",
+        "blue_note_gestures"
+      ],
+      "tags": [
+        "bass-aware",
+        "c-pentatonic-melody",
+        "low-d-bass"
+      ],
+      "midi_path": "midi/d_dorian_canonical.mid",
+      "ground_truth_path": "ground_truth/d_dorian_canonical.json",
+      "note_events_path": "note_events/d_dorian_canonical.json",
+      "clean_audio_path": "renders/clean/d_dorian_canonical.wav",
+      "degraded_audio_path": "renders/degraded/d_dorian_canonical.wav",
+      "clean_encoded_paths": [],
+      "degraded_encoded_paths": []
+    },
+    {
+      "id": "d_dorian_bass_removed",
+      "title": "Canonical melody with bass removed",
+      "duration_s": 31.88,
+      "roles": [
+        "d_dorian_bass_removed",
+        "symbolic_bass_contrast",
+        "scale_major_pentatonic"
+      ],
+      "tags": [
+        "c-pentatonic-melody",
+        "bass-removed"
+      ],
+      "midi_path": "midi/d_dorian_bass_removed.mid",
+      "ground_truth_path": "ground_truth/d_dorian_bass_removed.json",
+      "note_events_path": "note_events/d_dorian_bass_removed.json",
+      "clean_audio_path": "renders/clean/d_dorian_bass_removed.wav",
+      "degraded_audio_path": "renders/degraded/d_dorian_bass_removed.wav",
+      "clean_encoded_paths": [],
+      "degraded_encoded_paths": []
+    },
+    {
+      "id": "f_12_bar_blues",
+      "title": "F 12-bar blues",
+      "duration_s": 47.86,
+      "roles": [
+        "f_12_bar_blues",
+        "scale_blues",
+        "scale_minor_pentatonic",
+        "scale_mixolydian",
+        "blue_note_gestures"
+      ],
+      "tags": [
+        "dominant-blues",
+        "form-oracle"
+      ],
+      "midi_path": "midi/f_12_bar_blues.mid",
+      "ground_truth_path": "ground_truth/f_12_bar_blues.json",
+      "note_events_path": "note_events/f_12_bar_blues.json",
+      "clean_audio_path": "renders/clean/f_12_bar_blues.wav",
+      "degraded_audio_path": "renders/degraded/f_12_bar_blues.wav",
+      "clean_encoded_paths": [],
+      "degraded_encoded_paths": []
+    },
+    {
+      "id": "c_to_g_modulation",
+      "title": "C to G modulation",
+      "duration_s": 63.91,
+      "roles": [
+        "c_to_g_modulation",
+        "scale_major"
+      ],
+      "tags": [
+        "modulation-oracle"
+      ],
+      "midi_path": "midi/c_to_g_modulation.mid",
+      "ground_truth_path": "ground_truth/c_to_g_modulation.json",
+      "note_events_path": "note_events/c_to_g_modulation.json",
+      "clean_audio_path": "renders/clean/c_to_g_modulation.wav",
+      "degraded_audio_path": "renders/degraded/c_to_g_modulation.wav",
+      "clean_encoded_paths": [],
+      "degraded_encoded_paths": []
+    },
+    {
+      "id": "block_chord_progression",
+      "title": "Block chord vocabulary progression",
+      "duration_s": 31.8,
+      "roles": [
+        "block_chord_progression",
+        "chord_vocabulary_complete"
+      ],
+      "tags": [
+        "chord-oracle",
+        "block-chords"
+      ],
+      "midi_path": "midi/block_chord_progression.mid",
+      "ground_truth_path": "ground_truth/block_chord_progression.json",
+      "note_events_path": "note_events/block_chord_progression.json",
+      "clean_audio_path": "renders/clean/block_chord_progression.wav",
+      "degraded_audio_path": "renders/degraded/block_chord_progression.wav",
+      "clean_encoded_paths": [],
+      "degraded_encoded_paths": []
+    },
+    {
+      "id": "arpeggiated_chord_progression",
+      "title": "Arpeggiated chord vocabulary progression",
+      "duration_s": 31.955,
+      "roles": [
+        "arpeggiated_chord_progression",
+        "chord_vocabulary_complete"
+      ],
+      "tags": [
+        "chord-oracle",
+        "arpeggiated-chords"
+      ],
+      "midi_path": "midi/arpeggiated_chord_progression.mid",
+      "ground_truth_path": "ground_truth/arpeggiated_chord_progression.json",
+      "note_events_path": "note_events/arpeggiated_chord_progression.json",
+      "clean_audio_path": "renders/clean/arpeggiated_chord_progression.wav",
+      "degraded_audio_path": "renders/degraded/arpeggiated_chord_progression.wav",
+      "clean_encoded_paths": [],
+      "degraded_encoded_paths": []
+    },
+    {
+      "id": "long_form_3min",
+      "title": "Long-form scale and stability study",
+      "duration_s": 191.91,
+      "roles": [
+        "long_form_3min",
+        "harmonically_stable_20s",
+        "scale_major",
+        "scale_major_pentatonic",
+        "scale_minor_pentatonic",
+        "scale_blues",
+        "scale_dorian",
+        "scale_mixolydian"
+      ],
+      "tags": [
+        "duration-oracle",
+        "scale-coverage",
+        "stable-passage"
+      ],
+      "midi_path": "midi/long_form_3min.mid",
+      "ground_truth_path": "ground_truth/long_form_3min.json",
+      "note_events_path": "note_events/long_form_3min.json",
+      "clean_audio_path": "renders/clean/long_form_3min.wav",
+      "degraded_audio_path": "renders/degraded/long_form_3min.wav",
+      "clean_encoded_paths": [],
+      "degraded_encoded_paths": [
+        "renders/degraded/long_form_3min.mp3",
+        "renders/degraded/long_form_3min.m4a"
+      ]
+    }
+  ]
+}

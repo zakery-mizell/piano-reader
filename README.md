@@ -1,0 +1,167 @@
+# piano-reader
+
+Local web app that analyzes rough phone recordings of solo piano. Upload a
+recording and the app decodes it, transcribes notes, and labels musical sections
+with keys, chords, and scales, rendered over an interactive waveform. It runs
+entirely on your machine; nothing leaves localhost at runtime.
+
+## Prerequisites
+
+- **uv** — manages the Python 3.11 virtual environment and dependencies
+  (install from <https://docs.astral.sh/uv/>).
+- **ffmpeg** — audio decoding. Expected at `/opt/homebrew/bin/ffmpeg`
+  (`brew install ffmpeg`).
+- **fluid-synth** — only needed to render the test fixtures, not to run the app
+  (`brew install fluid-synth`).
+
+The default transcription engine is `piano_transcription_inference` on CPU
+because it scored best on the degraded fixture manifest after tuning
+compensation. The Basic Pitch ONNX adapter remains available behind
+`--engine basic-pitch`.
+
+## Quick start
+
+```bash
+./run.sh
+```
+
+`run.sh` is idempotent and safe to re-run. On a fresh checkout it:
+
+1. creates the Python 3.11 venv at `backend/.venv` (via `uv venv`) if missing;
+2. installs dependencies (`uv pip install -e .`);
+3. performs one-time network downloads **only if they are missing** — the
+   GeneralUser GS SoundFont (fixture rendering) and the piano transcription model
+   weights (Zenodo checkpoint, cached under
+   `~/piano_transcription_inference_data/`);
+4. serves the app.
+
+Once running, open **<http://127.0.0.1:8000>** in a browser. After the one-time
+downloads complete, subsequent launches and every analysis are fully offline.
+
+## Using the app
+
+- **Supported formats:** `.wav`, `.mp3`, `.m4a`. Other extensions and corrupt
+  audio are rejected with a readable error.
+- **Piano roll:** every detected note is drawn by pitch and real recorded time.
+  The time guide lines are visual references only; the app does not snap,
+  quantize, or impose a meter on the performance. Section colors and boundaries
+  remain visible behind the notes, and the horizontal scale is adjustable.
+- **Corrections:** chord labels/times and form-section labels/times are editable.
+  Notes stay read-only so manual harmonic corrections cannot silently rewrite the
+  transcription evidence. **Save changes** updates the local saved analysis while
+  preserving the original detected timelines for **Reset detected**.
+- **Saved analyses:** completed analyses automatically appear in the local **Saved
+  analyses** library with their audio, notes, and corrections, including after the app
+  restarts. **Export JSON** creates a portable backup; **Open analysis JSON** reopens
+  that workspace later without rerunning transcription. Audio is not embedded in an
+  exported JSON, so the imported workspace remains inspectable but has no playback.
+- **Your recordings:** put real recordings anywhere; the app copies uploads into
+  `analysis-output/api/`. The `samples/` directory holds the user's own
+  recordings and is read-only — never modified by the app or tooling.
+- **No-piano / low-confidence:** if a recording has no detectable piano (the note
+  surface is too sparse), analysis still completes but returns `no_piano: true`
+  with low `confidence`, and the UI shows an explicit "No piano detected / low
+  confidence" state instead of inventing sections.
+
+## Analysis JSON schema
+
+All analysis output flows through one documented JSON schema; the UI reads only
+that schema. It is documented in **`docs/schema.md`** and includes
+`tuning_offset_cents`, `transcription_engine`, `notes`, `sections`,
+`overall_key`, nullable `form`, `confidence`, and `no_piano`.
+
+## Analysis CLI
+
+```bash
+backend/.venv/bin/python -m backend.analyze tests/fixtures/renders/clean/c_major_piece.wav -o /tmp/c_major.analysis.json
+```
+
+The CLI runs decode, tuning estimation/compensation, transcription, and symbolic
+inference, then writes the documented schema. Corrupt audio and unsupported
+extensions exit nonzero with a one-line `error: ...` message.
+
+Optional engine selection:
+
+```bash
+backend/.venv/bin/python -m backend.analyze audio.wav -o out.json --engine piano_transcription_inference
+backend/.venv/bin/python -m backend.analyze audio.wav -o out.json --engine basic-pitch
+```
+
+`backend.pipeline.cli` remains as a compatibility wrapper around the same
+integrated analyzer.
+
+## Fixture Workflow
+
+```bash
+backend/.venv/bin/python tests/fixtures/generate_fixtures.py
+backend/.venv/bin/python tests/fixtures/render.py
+backend/.venv/bin/python tests/fixtures/degrade.py
+backend/.venv/bin/python tests/metrics.py tests/fixtures/note_events/c_major_piece.json tests/fixtures/midi/c_major_piece.mid
+backend/.venv/bin/python tests/metrics.py --manifest tests/fixtures/manifest.json --transcription-dir /tmp/transcriptions
+backend/.venv/bin/python -m pytest
+```
+
+Generated fixture metadata is pinned in `tests/fixtures/manifest.json`. Ground
+truth JSON files live under `tests/fixtures/ground_truth/`; symbolic note-event
+exports live under `tests/fixtures/note_events/`.
+
+## Symbolic Inference
+
+The inference engine in `backend/inference/` operates only on note events with
+`pitch`, `onset_s`, `offset_s`, and `velocity`. It provides:
+
+- bass-aware key/tonal-center estimation;
+- chord detection for `{maj, min, dim, aug, 6, m6, 7, maj7, m7, m7b5}`, with
+  bass-aware 6th-vs-relative-seventh disambiguation;
+- a fine-grained `chord_track` timeline plus per-section aggregated `chords`;
+- per-section scale ranking for major, natural minor, major/minor pentatonic,
+  blues, dorian, and mixolydian;
+- harmonic section detection, modulation reporting, overall key aggregation,
+  12-bar blues form detection, and repeating chord-cycle (chorus) detection that
+  fills `form_sections`, all with explicit unknown-form abstention.
+
+Example:
+
+```bash
+backend/.venv/bin/python - <<'PY'
+import json
+from pathlib import Path
+from backend.inference import analyze_notes
+
+notes = json.loads(Path("tests/fixtures/note_events/d_dorian_canonical.json").read_text())
+result = analyze_notes(notes)
+print(result["overall_key"], result["sections"][0]["scales"][0]["label"])
+PY
+```
+
+## Limitations
+
+This is a first validated engine with deliberate scope boundaries. Be honest with
+its output:
+
+- **Heuristic, best-effort form detection.** Song form is detected heuristically
+  (currently 12-bar blues) and abstains with an explicit unknown state whenever no
+  confident form is present. It is not a general structural analyzer.
+- **Solo piano only.** The pipeline assumes a single, unaccompanied piano.
+  Ensembles, vocals, or other instruments are out of scope and degrade results.
+- **No persistence across restarts.** Uploaded analyses live only in the running
+  server's memory; the visible analysis list is not restored after the server
+  restarts.
+- **Limited chord vocabulary.** The chord vocabulary is
+  `{maj, min, dim, aug, 6, m6, 7, maj7, m7, m7b5}`. Sixth and minor-sixth chords (6/m6)
+  are now detected via **bass-aware disambiguation**: because a 6th chord shares its exact
+  pitch-class set with a relative m7/m7b5 (e.g. C6 == Am7), the sounding bass note decides
+  the spelling — a C bass yields `C6`, an A bass yields `Am7`; when the bass is ambiguous
+  the analyzer keeps the m7/m7b5 reading. Altered dominants and extended jazz spellings
+  (b9, #11, 13) remain **excluded** and collapse to the nearest supported quality — a
+  design decision, not a bug (`docs/decisions/chord-vocabulary.md`).
+- **No-piano / low-confidence behavior.** For audio without a detectable piano the
+  analysis returns `no_piano: true` with low confidence and no fabricated
+  sections, rather than guessing keys or chords.
+
+## Fully local at runtime
+
+The frontend is static and build-free with no runtime CDN references; WaveSurfer
+is vendored under `frontend/vendor/`, and every browser request targets localhost.
+Model weights and the SoundFont are downloaded once during setup and are pure
+cache hits during analysis — the analysis path makes no outbound network calls.

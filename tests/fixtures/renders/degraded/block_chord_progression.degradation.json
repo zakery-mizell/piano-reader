@@ -1,0 +1,24 @@
+{
+  "fixture_id": "block_chord_progression",
+  "noise_snr_db": 18.9979,
+  "target_noise_snr_db": 19.0,
+  "bandpass_low_hz": 150.0,
+  "bandpass_high_hz": 8000.0,
+  "detune_cents": 30.1875,
+  "detune_cents_range": [
+    20.0,
+    40.0
+  ],
+  "small_room_ir": {
+    "decay_seconds": 0.18,
+    "wet_mix": 0.22,
+    "early_reflection_ms": [
+      11,
+      23,
+      41,
+      67,
+      103
+    ]
+  },
+  "base_seed": 20260709
+}

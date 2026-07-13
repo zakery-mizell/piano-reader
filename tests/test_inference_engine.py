@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from backend.inference import (
+    analyze_notes,
+    clip_notes,
+    detect_chords,
+    detect_cycle,
+    detect_sections,
+    estimate_key,
+    identify_chord,
+    rank_scales,
+    transpose_notes,
+)
+from backend.inference.theory import NOTE_NAME_TO_PC
+
+FIXTURE_ROOT = Path(__file__).resolve().parent / "fixtures"
+
+
+def load_notes(fixture_id: str) -> list[dict]:
+    return json.loads((FIXTURE_ROOT / "note_events" / f"{fixture_id}.json").read_text())
+
+
+def load_ground_truth(fixture_id: str) -> dict:
+    return json.loads((FIXTURE_ROOT / "ground_truth" / f"{fixture_id}.json").read_text())
+
+
+def root_pc(root: str) -> int:
+    return NOTE_NAME_TO_PC[root]
+
+
+def assert_root_and_kind(observed: dict, expected: dict) -> None:
+    assert observed["root_pc"] == root_pc(expected["root"])
+    assert observed["kind"] == expected["kind"]
+
+
+def test_key_estimation_single_key_fixtures_and_all_transpositions() -> None:
+    c_notes = load_notes("c_major_piece")
+    a_notes = load_notes("a_minor_piece")
+
+    assert estimate_key(c_notes)["label"] == "C major"
+    assert estimate_key(a_notes)["label"] == "A minor"
+
+    for semitones in range(1, 12):
+        transposed = estimate_key(transpose_notes(c_notes, semitones))
+        assert transposed["root_pc"] == semitones % 12
+        assert transposed["mode"] == "major"
+
+
+def test_bass_aware_canonical_dorian_contrast() -> None:
+    with_bass = analyze_notes(load_notes("d_dorian_canonical"), analysis_id="with-bass")
+    without_bass = analyze_notes(load_notes("d_dorian_bass_removed"), analysis_id="without-bass")
+
+    with_key = with_bass["sections"][0]["key_details"]
+    without_key = estimate_key(load_notes("d_dorian_bass_removed"))
+
+    assert with_key["root_pc"] == root_pc("D")
+    assert with_key["mode"] in {"natural_minor", "dorian", "minor_pentatonic"}
+    assert with_key["label"] != "C major"
+    assert without_key["root_pc"] in {root_pc("C"), root_pc("A")}
+    assert without_bass["sections"][0]["key_details"]["root_pc"] in {root_pc("C"), root_pc("A")}
+
+
+@pytest.mark.parametrize("fixture_id", ["block_chord_progression", "arpeggiated_chord_progression"])
+def test_chord_detection_block_and_arpeggiated_vocabulary(fixture_id: str) -> None:
+    detected = detect_chords(load_notes(fixture_id))
+    expected = load_ground_truth(fixture_id)["chords"]
+
+    assert len(detected) == len(expected)
+    for observed, target in zip(detected, expected, strict=True):
+        assert observed["root_pc"] == root_pc(target["root"])
+        assert observed["quality"] == target["quality"]
+        assert observed["start_s"] == pytest.approx(target["start_s"], abs=0.05)
+        assert observed["end_s"] == pytest.approx(target["end_s"], abs=0.25)
+
+
+def _note(pitch: int, onset_s: float, offset_s: float) -> dict:
+    return {"pitch": pitch, "onset_s": onset_s, "offset_s": offset_s, "velocity": 80}
+
+
+def _sixth_voicing(bass_pitch: int, upper_pitches: list[int]) -> list[dict]:
+    # Same {A, C, E, G}-style pitch-class set held for one window; only the bass differs.
+    notes = [_note(bass_pitch, 0.0, 2.0)]
+    notes += [_note(pitch, 0.0, 2.0) for pitch in upper_pitches]
+    return notes
+
+
+def test_sixth_chord_bass_disambiguation_maj6_vs_m7() -> None:
+    # A-C-E-G pitch set: C bass -> C6, A bass -> Am7 (previous behavior when ambiguous).
+    upper = [69, 72, 76, 79]  # A4, C5, E5, G5
+    c_bass = identify_chord(_sixth_voicing(48, upper))  # C3 bass
+    a_bass = identify_chord(_sixth_voicing(45, upper))  # A2 bass
+
+    assert c_bass["quality"] == "6"
+    assert c_bass["label"] == "C6"
+    assert a_bass["quality"] == "m7"
+    assert a_bass["label"] == "Am7"
+
+
+def test_sixth_chord_bass_disambiguation_m6_vs_m7b5() -> None:
+    # C-Eb-G-A pitch set: C bass -> Cm6, A bass -> Am7b5.
+    upper = [72, 75, 79, 81]  # C5, Eb5, G5, A5
+    c_bass = identify_chord(_sixth_voicing(48, upper))  # C3 bass
+    a_bass = identify_chord(_sixth_voicing(45, upper))  # A2 bass
+
+    assert c_bass["quality"] == "m6"
+    assert c_bass["label"] == "Cm6"
+    assert a_bass["quality"] == "m7b5"
+    assert a_bass["label"] == "Am7b5"
+
+
+def test_cycle_detection_clean_fuzzy_and_none() -> None:
+    clean = [0, 5, 7, 5] * 4  # four repeats of a 4-chord turnaround
+    fuzzy = [0, 5, 7, 5, 0, 5, 7, 5, 0, 2, 7, 5, 0, 5, 7, 5]  # one wrong slot
+    through_composed = [0, 2, 4, 5, 7, 9, 11, 1, 3, 6, 8, 10]
+
+    clean_cycle = detect_cycle(clean)
+    fuzzy_cycle = detect_cycle(fuzzy)
+
+    assert clean_cycle is not None and clean_cycle["period"] == 4
+    assert clean_cycle["agreement"] == 1.0
+    assert fuzzy_cycle is not None and fuzzy_cycle["period"] == 4
+    assert 0.6 <= fuzzy_cycle["agreement"] < 1.0
+    assert detect_cycle(through_composed) is None
+
+
+def test_scale_usage_per_detected_section_and_transposition() -> None:
+    result = analyze_notes(load_notes("long_form_3min"), analysis_id="long-form")
+    expected_sections = load_ground_truth("long_form_3min")["sections"]
+
+    assert len(result["sections"]) == len(expected_sections)
+    for observed, expected in zip(result["sections"], expected_sections, strict=True):
+        assert observed["start_s"] == pytest.approx(expected["start_s"], abs=2.0)
+        assert observed["end_s"] == pytest.approx(expected["end_s"], abs=2.0)
+        assert_root_and_kind(observed["scales"][0], expected["scales"][0])
+
+    c_major_transposed = transpose_notes(load_notes("c_major_piece"), 5)
+    top_transposed = rank_scales(c_major_transposed, limit=1)[0]
+    assert top_transposed["root_pc"] == root_pc("F")
+    assert top_transposed["kind"] == "major"
+
+
+def test_section_boundaries_and_stable_passage_hysteresis() -> None:
+    modulation = analyze_notes(load_notes("c_to_g_modulation"), analysis_id="modulation")
+    assert len(modulation["sections"]) == 2
+    assert modulation["sections"][1]["start_s"] == pytest.approx(32.0, abs=2.0)
+
+    stable_notes = clip_notes(load_notes("long_form_3min"), 0.0, 32.0)
+    stable_sections = detect_sections(stable_notes)
+    assert len(stable_sections) <= 2
+
+
+def test_form_modulation_overall_key_and_unknown_abstention() -> None:
+    blues = analyze_notes(load_notes("f_12_bar_blues"), analysis_id="blues")
+    assert blues["form_details"]["kind"] == "12-bar blues"
+    assert blues["overall_key"] == "F blues"
+
+    modulation = analyze_notes(load_notes("c_to_g_modulation"), analysis_id="modulation")
+    assert [item["label"] for item in modulation["local_keys"]] == ["C major", "G major"]
+    assert modulation["modulations"] == [{"from": "C major", "to": "G major", "change_s": 32.0}]
+    assert modulation["overall_key"] == "C major"
+
+    single_key = analyze_notes(load_notes("c_major_piece"), analysis_id="single-key")
+    assert single_key["overall_key"] == "C major"
+
+    unknown = analyze_notes(load_notes("block_chord_progression"), analysis_id="unknown-form")
+    assert unknown["form_details"]["kind"] == "unknown"

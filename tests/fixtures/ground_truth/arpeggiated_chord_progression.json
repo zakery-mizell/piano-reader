@@ -1,0 +1,170 @@
+{
+  "id": "arpeggiated_chord_progression",
+  "title": "Arpeggiated chord vocabulary progression",
+  "duration_s": 31.955,
+  "bpm": 120,
+  "roles": [
+    "arpeggiated_chord_progression",
+    "chord_vocabulary_complete"
+  ],
+  "tags": [
+    "chord-oracle",
+    "arpeggiated-chords"
+  ],
+  "midi_path": "midi/arpeggiated_chord_progression.mid",
+  "note_events_path": "note_events/arpeggiated_chord_progression.json",
+  "same_progression_as": "block_chord_progression",
+  "keys": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "label": "C major",
+      "tonic": "C",
+      "mode": "major"
+    }
+  ],
+  "sections": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "key": "C major",
+      "chords": [
+        {
+          "start_s": 0.0,
+          "end_s": 4.0,
+          "root": "C",
+          "quality": "maj",
+          "label": "Cmaj"
+        },
+        {
+          "start_s": 4.0,
+          "end_s": 8.0,
+          "root": "D",
+          "quality": "min",
+          "label": "Dm"
+        },
+        {
+          "start_s": 8.0,
+          "end_s": 12.0,
+          "root": "E",
+          "quality": "dim",
+          "label": "Edim"
+        },
+        {
+          "start_s": 12.0,
+          "end_s": 16.0,
+          "root": "F",
+          "quality": "aug",
+          "label": "Faug"
+        },
+        {
+          "start_s": 16.0,
+          "end_s": 20.0,
+          "root": "G",
+          "quality": "7",
+          "label": "G7"
+        },
+        {
+          "start_s": 20.0,
+          "end_s": 24.0,
+          "root": "C",
+          "quality": "maj7",
+          "label": "Cmaj7"
+        },
+        {
+          "start_s": 24.0,
+          "end_s": 28.0,
+          "root": "A",
+          "quality": "m7",
+          "label": "Am7"
+        },
+        {
+          "start_s": 28.0,
+          "end_s": 32.0,
+          "root": "B",
+          "quality": "m7b5",
+          "label": "Bm7b5"
+        }
+      ],
+      "scales": [
+        {
+          "start_s": 0.0,
+          "end_s": 32.0,
+          "root": "C",
+          "kind": "major",
+          "label": "C major"
+        }
+      ]
+    }
+  ],
+  "chords": [
+    {
+      "start_s": 0.0,
+      "end_s": 4.0,
+      "root": "C",
+      "quality": "maj",
+      "label": "Cmaj"
+    },
+    {
+      "start_s": 4.0,
+      "end_s": 8.0,
+      "root": "D",
+      "quality": "min",
+      "label": "Dm"
+    },
+    {
+      "start_s": 8.0,
+      "end_s": 12.0,
+      "root": "E",
+      "quality": "dim",
+      "label": "Edim"
+    },
+    {
+      "start_s": 12.0,
+      "end_s": 16.0,
+      "root": "F",
+      "quality": "aug",
+      "label": "Faug"
+    },
+    {
+      "start_s": 16.0,
+      "end_s": 20.0,
+      "root": "G",
+      "quality": "7",
+      "label": "G7"
+    },
+    {
+      "start_s": 20.0,
+      "end_s": 24.0,
+      "root": "C",
+      "quality": "maj7",
+      "label": "Cmaj7"
+    },
+    {
+      "start_s": 24.0,
+      "end_s": 28.0,
+      "root": "A",
+      "quality": "m7",
+      "label": "Am7"
+    },
+    {
+      "start_s": 28.0,
+      "end_s": 32.0,
+      "root": "B",
+      "quality": "m7b5",
+      "label": "Bm7b5"
+    }
+  ],
+  "scales": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "root": "C",
+      "kind": "major",
+      "label": "C major"
+    }
+  ],
+  "form": {
+    "label": "chord vocabulary arpeggios"
+  }
+}

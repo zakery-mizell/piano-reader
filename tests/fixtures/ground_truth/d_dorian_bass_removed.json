@@ -1,0 +1,74 @@
+{
+  "id": "d_dorian_bass_removed",
+  "title": "Canonical melody with bass removed",
+  "duration_s": 31.88,
+  "bpm": 120,
+  "roles": [
+    "d_dorian_bass_removed",
+    "symbolic_bass_contrast",
+    "scale_major_pentatonic"
+  ],
+  "tags": [
+    "c-pentatonic-melody",
+    "bass-removed"
+  ],
+  "midi_path": "midi/d_dorian_bass_removed.mid",
+  "note_events_path": "note_events/d_dorian_bass_removed.json",
+  "variant_of": "d_dorian_canonical",
+  "keys": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "label": "C major pentatonic",
+      "tonic": "C",
+      "mode": "major pentatonic"
+    }
+  ],
+  "sections": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "key": "C major pentatonic",
+      "chords": [
+        {
+          "start_s": 0.0,
+          "end_s": 32.0,
+          "root": "D",
+          "quality": "m7",
+          "label": "Dm7"
+        }
+      ],
+      "scales": [
+        {
+          "start_s": 0.0,
+          "end_s": 32.0,
+          "root": "C",
+          "kind": "major_pentatonic",
+          "label": "C major pentatonic"
+        }
+      ],
+      "expectation": "Without the low D bass, the same melody is a C-pentatonic contrast oracle."
+    }
+  ],
+  "chords": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "root": "D",
+      "quality": "m7",
+      "label": "Dm7"
+    }
+  ],
+  "scales": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "root": "C",
+      "kind": "major_pentatonic",
+      "label": "C major pentatonic"
+    }
+  ],
+  "form": {
+    "label": "melodic contrast"
+  }
+}

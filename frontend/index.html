@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="application-name" content="piano-reader">
+    <title>Piano Reader</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="app-header">
+        <div>
+          <p class="eyebrow">Local solo-piano analysis</p>
+          <h1>Piano Reader</h1>
+        </div>
+        <div class="status-badge" id="serverBadge" data-testid="server-badge">Ready</div>
+      </header>
+
+      <section class="upload-panel" aria-labelledby="uploadTitle">
+        <div
+          class="drop-zone"
+          id="dropZone"
+          role="button"
+          tabindex="0"
+          data-testid="drop-zone"
+          aria-describedby="uploadMeta"
+        >
+          <div class="drop-copy">
+            <h2 id="uploadTitle">Audio file</h2>
+            <p id="uploadMeta">WAV, MP3, or M4A</p>
+            <p class="file-name" id="selectedFileName" data-testid="selected-file">No file selected</p>
+          </div>
+          <div class="upload-actions">
+            <button class="primary-button" id="chooseButton" type="button" data-testid="choose-file">
+              Choose audio
+            </button>
+            <button class="secondary-button" id="openAnalysisButton" type="button" data-testid="open-analysis">
+              Open analysis JSON
+            </button>
+          </div>
+          <input
+            class="visually-hidden"
+            id="fileInput"
+            type="file"
+            accept=".wav,.mp3,.m4a,audio/wav,audio/mpeg,audio/mp4"
+            data-testid="file-input"
+          >
+          <input
+            class="visually-hidden"
+            id="analysisFileInput"
+            type="file"
+            accept=".json,application/json"
+            data-testid="analysis-file-input"
+          >
+        </div>
+
+        <section class="saved-library" aria-labelledby="savedLibraryTitle" data-testid="saved-library">
+          <div class="saved-library-header">
+            <div>
+              <h2 id="savedLibraryTitle">Saved analyses</h2>
+              <p>Stored locally on this Mac with their audio and your corrections.</p>
+            </div>
+            <button class="small-button" id="refreshSavedButton" type="button">Refresh</button>
+          </div>
+          <div class="saved-analysis-list" id="savedAnalysisList">
+            <p class="saved-library-empty">Loading saved analyses…</p>
+          </div>
+        </section>
+
+        <div class="status-panel" id="statusPanel" data-testid="status-panel" role="status" aria-live="polite" hidden>
+          <div class="status-row">
+            <strong id="statusTitle">Processing</strong>
+            <span id="statusDetail">Queued</span>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <span class="progress-fill" id="progressFill"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="results" id="results" data-testid="results-view" hidden>
+        <section class="summary-band" aria-label="Analysis summary" data-testid="summary">
+          <div class="summary-item">
+            <span>Overall key</span>
+            <strong id="overallKeyValue" data-testid="overall-key">Unknown</strong>
+          </div>
+          <div class="summary-item">
+            <span>Tuning offset</span>
+            <strong id="tuningValue" data-testid="tuning-offset">Unknown</strong>
+          </div>
+          <div class="summary-item">
+            <span>Form</span>
+            <strong id="formValue" data-testid="form-value">Unknown form</strong>
+          </div>
+          <div class="summary-item">
+            <span>Confidence</span>
+            <strong id="confidenceValue" data-testid="confidence-value">Unknown</strong>
+          </div>
+        </section>
+
+        <section class="player-panel" aria-label="Waveform and sections">
+          <div class="waveform-wrap">
+            <div id="waveform" class="waveform" data-testid="waveform"></div>
+          </div>
+
+          <div class="transport">
+            <button class="transport-button" id="playPauseButton" type="button" data-testid="play-pause" disabled>
+              Play
+            </button>
+            <output class="time-readout" id="timeReadout" data-testid="time-readout">00:00.0 / 00:00.0</output>
+          </div>
+
+          <div class="section-lane" id="sectionLane" data-testid="section-lane" aria-label="Form">
+            <div class="timeline-ruler" id="timelineRuler" aria-hidden="true"></div>
+            <div class="sections-track" id="sectionsTrack"></div>
+            <div class="lane-playhead" id="lanePlayhead" aria-hidden="true"></div>
+          </div>
+
+          <div class="chord-lane" id="chordLane" data-testid="chord-lane" aria-label="Chords">
+            <div class="chords-track" id="chordsTrack"></div>
+            <div class="lane-playhead chord-playhead" id="chordLanePlayhead" aria-hidden="true"></div>
+          </div>
+
+          <section class="piano-roll-panel" aria-labelledby="pianoRollTitle" data-testid="piano-roll">
+            <div class="piano-roll-header">
+              <div>
+                <p class="eyebrow">Detected notes · read only</p>
+                <h2 id="pianoRollTitle">Piano roll</h2>
+              </div>
+              <label class="zoom-control">
+                Horizontal scale
+                <select id="pianoRollZoom" data-testid="piano-roll-zoom">
+                  <option value="fit">Fit song</option>
+                  <option value="12">Compact</option>
+                  <option value="24" selected>Detailed</option>
+                  <option value="40">Close</option>
+                </select>
+              </label>
+            </div>
+            <p class="piano-roll-help" id="pianoRollHelp">Guide lines are visual only; notes are not snapped or quantized.</p>
+            <div class="piano-roll-body">
+              <div class="piano-keys-viewport" aria-hidden="true">
+                <div class="piano-keys" id="pianoKeys"></div>
+              </div>
+              <div class="piano-roll-scroll" id="pianoRollScroll" tabindex="0">
+                <div class="piano-roll-stage" id="pianoRollStage">
+                  <canvas id="pianoRollCanvas" aria-label="Read-only piano roll of detected notes"></canvas>
+                  <div class="piano-roll-playhead" id="pianoRollPlayhead" aria-hidden="true"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div class="no-piano-state" id="noPianoState" data-testid="no-piano-state" hidden>
+            <h2>No piano detected / low confidence</h2>
+            <p>Completed analysis returned no confident sections.</p>
+          </div>
+        </section>
+
+        <section class="detail-panel" id="detailPanel" aria-label="Section details" data-testid="detail-panel">
+          <div class="detail-header">
+            <div>
+              <p class="eyebrow">Selected section</p>
+              <h2 id="detailTitle">No section selected</h2>
+            </div>
+            <span class="detail-time" id="detailTime">--</span>
+          </div>
+
+          <div class="detail-grid">
+            <div>
+              <span class="detail-label">Key</span>
+              <strong id="detailKey" data-testid="detail-key">Unknown</strong>
+            </div>
+            <div>
+              <span class="detail-label">Chord count</span>
+              <strong id="detailChordCount">0</strong>
+            </div>
+            <div>
+              <span class="detail-label">Scale count</span>
+              <strong id="detailScaleCount">0</strong>
+            </div>
+          </div>
+
+          <div class="detail-block">
+            <h3>Chord segments</h3>
+            <div class="token-list" id="chordSegmentList" data-testid="detail-chord-segments"></div>
+          </div>
+
+          <div class="detail-block">
+            <h3>Chords</h3>
+            <div class="token-list" id="chordList" data-testid="detail-chords"></div>
+          </div>
+
+          <div class="detail-block">
+            <h3>Scales</h3>
+            <div class="token-list" id="scaleList" data-testid="detail-scales"></div>
+          </div>
+
+          <div class="detail-block">
+            <h3>Pitch-class histogram</h3>
+            <div class="histogram" id="histogram" data-testid="histogram"></div>
+          </div>
+
+          <details class="json-details">
+            <summary>Evidence JSON</summary>
+            <pre id="evidenceJson" data-testid="evidence-json">{}</pre>
+          </details>
+
+          <details class="json-details">
+            <summary>Section JSON</summary>
+            <pre id="sectionJson" data-testid="section-json">{}</pre>
+          </details>
+        </section>
+
+        <section class="annotation-panel" aria-labelledby="annotationTitle" data-testid="annotation-editor">
+          <div class="annotation-header">
+            <div>
+              <p class="eyebrow">Your corrections</p>
+              <h2 id="annotationTitle">Edit chords and sections</h2>
+              <p class="annotation-copy">Times are in seconds. Edits change the colored timelines and exported analysis, never the detected notes.</p>
+            </div>
+            <div class="annotation-actions">
+              <button class="secondary-button" id="resetAnnotationsButton" type="button">Reset detected</button>
+              <button class="primary-button" id="saveCorrectionsButton" type="button" data-testid="save-corrections">Save changes</button>
+              <button class="secondary-button" id="exportAnalysisButton" type="button" data-testid="export-analysis">Export JSON</button>
+            </div>
+          </div>
+          <p class="annotation-status" id="annotationStatus" role="status" aria-live="polite">No edits yet.</p>
+          <div class="editor-columns">
+            <section class="timeline-editor" aria-labelledby="sectionEditorTitle">
+              <div class="timeline-editor-header">
+                <div>
+                  <h3 id="sectionEditorTitle">Sections</h3>
+                  <p>Rename sections or adjust their boundaries.</p>
+                </div>
+                <button class="small-button" id="addSectionButton" type="button" data-testid="add-section">Add section</button>
+              </div>
+              <div class="editor-list" id="sectionEditorList" data-testid="section-editor-list"></div>
+            </section>
+            <section class="timeline-editor" aria-labelledby="chordEditorTitle">
+              <div class="timeline-editor-header">
+                <div>
+                  <h3 id="chordEditorTitle">Chords</h3>
+                  <p>Correct labels or move chord changes.</p>
+                </div>
+                <button class="small-button" id="addChordButton" type="button" data-testid="add-chord">Add chord</button>
+              </div>
+              <div class="editor-list" id="chordEditorList" data-testid="chord-editor-list"></div>
+            </section>
+          </div>
+        </section>
+      </section>
+    </main>
+    <script src="./vendor/wavesurfer.min.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

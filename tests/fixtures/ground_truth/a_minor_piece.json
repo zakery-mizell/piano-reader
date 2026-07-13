@@ -1,0 +1,280 @@
+{
+  "id": "a_minor_piece",
+  "title": "A-minor study",
+  "duration_s": 31.91,
+  "bpm": 120,
+  "roles": [
+    "a_minor_piece",
+    "scale_natural_minor"
+  ],
+  "tags": [
+    "minor-key-oracle"
+  ],
+  "midi_path": "midi/a_minor_piece.mid",
+  "note_events_path": "note_events/a_minor_piece.json",
+  "keys": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "label": "A minor",
+      "tonic": "A",
+      "mode": "minor"
+    }
+  ],
+  "sections": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "key": "A minor",
+      "chords": [
+        {
+          "start_s": 0.0,
+          "end_s": 2.0,
+          "root": "A",
+          "quality": "min",
+          "label": "Am"
+        },
+        {
+          "start_s": 2.0,
+          "end_s": 4.0,
+          "root": "D",
+          "quality": "min",
+          "label": "Dm"
+        },
+        {
+          "start_s": 4.0,
+          "end_s": 6.0,
+          "root": "E",
+          "quality": "7",
+          "label": "E7"
+        },
+        {
+          "start_s": 6.0,
+          "end_s": 8.0,
+          "root": "A",
+          "quality": "min",
+          "label": "Am"
+        },
+        {
+          "start_s": 8.0,
+          "end_s": 10.0,
+          "root": "A",
+          "quality": "min",
+          "label": "Am"
+        },
+        {
+          "start_s": 10.0,
+          "end_s": 12.0,
+          "root": "D",
+          "quality": "min",
+          "label": "Dm"
+        },
+        {
+          "start_s": 12.0,
+          "end_s": 14.0,
+          "root": "E",
+          "quality": "7",
+          "label": "E7"
+        },
+        {
+          "start_s": 14.0,
+          "end_s": 16.0,
+          "root": "A",
+          "quality": "min",
+          "label": "Am"
+        },
+        {
+          "start_s": 16.0,
+          "end_s": 18.0,
+          "root": "A",
+          "quality": "min",
+          "label": "Am"
+        },
+        {
+          "start_s": 18.0,
+          "end_s": 20.0,
+          "root": "D",
+          "quality": "min",
+          "label": "Dm"
+        },
+        {
+          "start_s": 20.0,
+          "end_s": 22.0,
+          "root": "E",
+          "quality": "7",
+          "label": "E7"
+        },
+        {
+          "start_s": 22.0,
+          "end_s": 24.0,
+          "root": "A",
+          "quality": "min",
+          "label": "Am"
+        },
+        {
+          "start_s": 24.0,
+          "end_s": 26.0,
+          "root": "A",
+          "quality": "min",
+          "label": "Am"
+        },
+        {
+          "start_s": 26.0,
+          "end_s": 28.0,
+          "root": "D",
+          "quality": "min",
+          "label": "Dm"
+        },
+        {
+          "start_s": 28.0,
+          "end_s": 30.0,
+          "root": "E",
+          "quality": "7",
+          "label": "E7"
+        },
+        {
+          "start_s": 30.0,
+          "end_s": 32.0,
+          "root": "A",
+          "quality": "min",
+          "label": "Am"
+        }
+      ],
+      "scales": [
+        {
+          "start_s": 0.0,
+          "end_s": 32.0,
+          "root": "A",
+          "kind": "natural_minor",
+          "label": "A natural minor"
+        }
+      ]
+    }
+  ],
+  "chords": [
+    {
+      "start_s": 0.0,
+      "end_s": 2.0,
+      "root": "A",
+      "quality": "min",
+      "label": "Am"
+    },
+    {
+      "start_s": 2.0,
+      "end_s": 4.0,
+      "root": "D",
+      "quality": "min",
+      "label": "Dm"
+    },
+    {
+      "start_s": 4.0,
+      "end_s": 6.0,
+      "root": "E",
+      "quality": "7",
+      "label": "E7"
+    },
+    {
+      "start_s": 6.0,
+      "end_s": 8.0,
+      "root": "A",
+      "quality": "min",
+      "label": "Am"
+    },
+    {
+      "start_s": 8.0,
+      "end_s": 10.0,
+      "root": "A",
+      "quality": "min",
+      "label": "Am"
+    },
+    {
+      "start_s": 10.0,
+      "end_s": 12.0,
+      "root": "D",
+      "quality": "min",
+      "label": "Dm"
+    },
+    {
+      "start_s": 12.0,
+      "end_s": 14.0,
+      "root": "E",
+      "quality": "7",
+      "label": "E7"
+    },
+    {
+      "start_s": 14.0,
+      "end_s": 16.0,
+      "root": "A",
+      "quality": "min",
+      "label": "Am"
+    },
+    {
+      "start_s": 16.0,
+      "end_s": 18.0,
+      "root": "A",
+      "quality": "min",
+      "label": "Am"
+    },
+    {
+      "start_s": 18.0,
+      "end_s": 20.0,
+      "root": "D",
+      "quality": "min",
+      "label": "Dm"
+    },
+    {
+      "start_s": 20.0,
+      "end_s": 22.0,
+      "root": "E",
+      "quality": "7",
+      "label": "E7"
+    },
+    {
+      "start_s": 22.0,
+      "end_s": 24.0,
+      "root": "A",
+      "quality": "min",
+      "label": "Am"
+    },
+    {
+      "start_s": 24.0,
+      "end_s": 26.0,
+      "root": "A",
+      "quality": "min",
+      "label": "Am"
+    },
+    {
+      "start_s": 26.0,
+      "end_s": 28.0,
+      "root": "D",
+      "quality": "min",
+      "label": "Dm"
+    },
+    {
+      "start_s": 28.0,
+      "end_s": 30.0,
+      "root": "E",
+      "quality": "7",
+      "label": "E7"
+    },
+    {
+      "start_s": 30.0,
+      "end_s": 32.0,
+      "root": "A",
+      "quality": "min",
+      "label": "Am"
+    }
+  ],
+  "scales": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "root": "A",
+      "kind": "natural_minor",
+      "label": "A natural minor"
+    }
+  ],
+  "form": {
+    "label": "minor-key study"
+  }
+}

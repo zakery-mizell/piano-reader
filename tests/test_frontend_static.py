@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+
+FRONTEND_ROOT = Path(__file__).resolve().parents[1] / "frontend"
+
+
+def test_frontend_uses_local_wavesurfer_and_no_runtime_urls() -> None:
+    index = (FRONTEND_ROOT / "index.html").read_text()
+    assert "./vendor/wavesurfer.min.js" in index
+    assert "https://" not in index
+    assert "http://" not in index
+
+    vendor = FRONTEND_ROOT / "vendor" / "wavesurfer.min.js"
+    assert vendor.exists()
+    assert vendor.stat().st_size > 10_000
+
+    for path in FRONTEND_ROOT.rglob("*"):
+        if path.is_file():
+            text = path.read_text(errors="ignore")
+            assert "https://" not in text
+            assert "http://" not in text
+            assert "cdn" not in text.lower()
+
+
+def test_frontend_exposes_contract_state_hooks() -> None:
+    app_js = (FRONTEND_ROOT / "app.js").read_text()
+    index = (FRONTEND_ROOT / "index.html").read_text()
+    frontend_text = index + app_js
+    for hook in [
+        "data-testid=\"file-input\"",
+        "data-testid=\"status-panel\"",
+        "data-testid=\"waveform\"",
+        "data-testid=\"section-lane\"",
+        "data-testid=\"detail-panel\"",
+        "data-testid=\"no-piano-state\"",
+        "data-testid=\"piano-roll\"",
+        "data-testid=\"annotation-editor\"",
+        "data-testid=\"open-analysis\"",
+        "data-testid=\"export-analysis\"",
+        "data-testid=\"save-corrections\"",
+        "data-testid=\"saved-library\"",
+    ]:
+        assert hook in index
+
+    for fragment in [
+        "\"/api/analyses\"",
+        "pollAnalysis",
+        "WaveSurfer.create",
+        "pitch_class_histogram",
+        "No piano detected / low confidence",
+        "pianoReaderDebug",
+        "normalizeImportedAnalysis",
+        "exportAnalysisJson",
+        "renderPianoRoll",
+        "applyTimelineEdit",
+        "addTimelineItem",
+        "saveCorrectionsToLibrary",
+        "loadSavedAnalyses",
+    ]:
+        assert fragment in frontend_text
+
+
+def test_frontend_javascript_is_syntactically_valid() -> None:
+    completed = subprocess.run(
+        ["node", "--check", str(FRONTEND_ROOT / "app.js")],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+
+
+def test_hidden_results_stay_hidden_until_an_analysis_loads() -> None:
+    index = (FRONTEND_ROOT / "index.html").read_text()
+    style = (FRONTEND_ROOT / "style.css").read_text()
+    assert 'id="results" data-testid="results-view" hidden' in index
+    assert "[hidden]" in style
+    assert "display: none !important" in style

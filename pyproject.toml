@@ -1,0 +1,38 @@
+[project]
+name = "piano-reader"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "basic-pitch",
+  "fastapi",
+  "httpx",
+  "librosa",
+  "mido",
+  "music21",
+  "numpy",
+  "onnxruntime",
+  "piano-transcription-inference",
+  "pretty_midi",
+  "python-multipart",
+  "pytest",
+  "scipy",
+  "setuptools<81",
+  "soundfile",
+  "torch",
+  "uvicorn",
+]
+
+[build-system]
+requires = ["setuptools<81"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["backend*"]
+exclude = ["frontend*", "samples*", "tests*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = [
+  "slow: end-to-end audio transcription tests",
+]

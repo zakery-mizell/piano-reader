@@ -1,0 +1,426 @@
+{
+  "id": "f_12_bar_blues",
+  "title": "F 12-bar blues",
+  "duration_s": 47.86,
+  "bpm": 120,
+  "roles": [
+    "f_12_bar_blues",
+    "scale_blues",
+    "scale_minor_pentatonic",
+    "scale_mixolydian",
+    "blue_note_gestures"
+  ],
+  "tags": [
+    "dominant-blues",
+    "form-oracle"
+  ],
+  "midi_path": "midi/f_12_bar_blues.mid",
+  "note_events_path": "note_events/f_12_bar_blues.json",
+  "keys": [
+    {
+      "start_s": 0.0,
+      "end_s": 48.0,
+      "label": "F blues",
+      "tonic": "F",
+      "mode": "blues"
+    }
+  ],
+  "sections": [
+    {
+      "start_s": 0.0,
+      "end_s": 48.0,
+      "key": "F blues",
+      "chords": [
+        {
+          "start_s": 0.0,
+          "end_s": 2.0,
+          "root": "F",
+          "quality": "7",
+          "label": "F7"
+        },
+        {
+          "start_s": 2.0,
+          "end_s": 4.0,
+          "root": "Bb",
+          "quality": "7",
+          "label": "Bb7"
+        },
+        {
+          "start_s": 4.0,
+          "end_s": 6.0,
+          "root": "F",
+          "quality": "7",
+          "label": "F7"
+        },
+        {
+          "start_s": 6.0,
+          "end_s": 8.0,
+          "root": "F",
+          "quality": "7",
+          "label": "F7"
+        },
+        {
+          "start_s": 8.0,
+          "end_s": 10.0,
+          "root": "Bb",
+          "quality": "7",
+          "label": "Bb7"
+        },
+        {
+          "start_s": 10.0,
+          "end_s": 12.0,
+          "root": "Bb",
+          "quality": "7",
+          "label": "Bb7"
+        },
+        {
+          "start_s": 12.0,
+          "end_s": 14.0,
+          "root": "F",
+          "quality": "7",
+          "label": "F7"
+        },
+        {
+          "start_s": 14.0,
+          "end_s": 16.0,
+          "root": "F",
+          "quality": "7",
+          "label": "F7"
+        },
+        {
+          "start_s": 16.0,
+          "end_s": 18.0,
+          "root": "C",
+          "quality": "7",
+          "label": "C7"
+        },
+        {
+          "start_s": 18.0,
+          "end_s": 20.0,
+          "root": "Bb",
+          "quality": "7",
+          "label": "Bb7"
+        },
+        {
+          "start_s": 20.0,
+          "end_s": 22.0,
+          "root": "F",
+          "quality": "7",
+          "label": "F7"
+        },
+        {
+          "start_s": 22.0,
+          "end_s": 24.0,
+          "root": "C",
+          "quality": "7",
+          "label": "C7"
+        },
+        {
+          "start_s": 24.0,
+          "end_s": 26.0,
+          "root": "F",
+          "quality": "7",
+          "label": "F7"
+        },
+        {
+          "start_s": 26.0,
+          "end_s": 28.0,
+          "root": "Bb",
+          "quality": "7",
+          "label": "Bb7"
+        },
+        {
+          "start_s": 28.0,
+          "end_s": 30.0,
+          "root": "F",
+          "quality": "7",
+          "label": "F7"
+        },
+        {
+          "start_s": 30.0,
+          "end_s": 32.0,
+          "root": "F",
+          "quality": "7",
+          "label": "F7"
+        },
+        {
+          "start_s": 32.0,
+          "end_s": 34.0,
+          "root": "Bb",
+          "quality": "7",
+          "label": "Bb7"
+        },
+        {
+          "start_s": 34.0,
+          "end_s": 36.0,
+          "root": "Bb",
+          "quality": "7",
+          "label": "Bb7"
+        },
+        {
+          "start_s": 36.0,
+          "end_s": 38.0,
+          "root": "F",
+          "quality": "7",
+          "label": "F7"
+        },
+        {
+          "start_s": 38.0,
+          "end_s": 40.0,
+          "root": "F",
+          "quality": "7",
+          "label": "F7"
+        },
+        {
+          "start_s": 40.0,
+          "end_s": 42.0,
+          "root": "C",
+          "quality": "7",
+          "label": "C7"
+        },
+        {
+          "start_s": 42.0,
+          "end_s": 44.0,
+          "root": "Bb",
+          "quality": "7",
+          "label": "Bb7"
+        },
+        {
+          "start_s": 44.0,
+          "end_s": 46.0,
+          "root": "F",
+          "quality": "7",
+          "label": "F7"
+        },
+        {
+          "start_s": 46.0,
+          "end_s": 48.0,
+          "root": "C",
+          "quality": "7",
+          "label": "C7"
+        }
+      ],
+      "scales": [
+        {
+          "start_s": 0.0,
+          "end_s": 48.0,
+          "root": "F",
+          "kind": "blues",
+          "label": "F blues"
+        },
+        {
+          "start_s": 0.0,
+          "end_s": 48.0,
+          "root": "F",
+          "kind": "minor_pentatonic",
+          "label": "F minor pentatonic"
+        },
+        {
+          "start_s": 0.0,
+          "end_s": 48.0,
+          "root": "F",
+          "kind": "mixolydian",
+          "label": "F mixolydian"
+        }
+      ]
+    }
+  ],
+  "chords": [
+    {
+      "start_s": 0.0,
+      "end_s": 2.0,
+      "root": "F",
+      "quality": "7",
+      "label": "F7"
+    },
+    {
+      "start_s": 2.0,
+      "end_s": 4.0,
+      "root": "Bb",
+      "quality": "7",
+      "label": "Bb7"
+    },
+    {
+      "start_s": 4.0,
+      "end_s": 6.0,
+      "root": "F",
+      "quality": "7",
+      "label": "F7"
+    },
+    {
+      "start_s": 6.0,
+      "end_s": 8.0,
+      "root": "F",
+      "quality": "7",
+      "label": "F7"
+    },
+    {
+      "start_s": 8.0,
+      "end_s": 10.0,
+      "root": "Bb",
+      "quality": "7",
+      "label": "Bb7"
+    },
+    {
+      "start_s": 10.0,
+      "end_s": 12.0,
+      "root": "Bb",
+      "quality": "7",
+      "label": "Bb7"
+    },
+    {
+      "start_s": 12.0,
+      "end_s": 14.0,
+      "root": "F",
+      "quality": "7",
+      "label": "F7"
+    },
+    {
+      "start_s": 14.0,
+      "end_s": 16.0,
+      "root": "F",
+      "quality": "7",
+      "label": "F7"
+    },
+    {
+      "start_s": 16.0,
+      "end_s": 18.0,
+      "root": "C",
+      "quality": "7",
+      "label": "C7"
+    },
+    {
+      "start_s": 18.0,
+      "end_s": 20.0,
+      "root": "Bb",
+      "quality": "7",
+      "label": "Bb7"
+    },
+    {
+      "start_s": 20.0,
+      "end_s": 22.0,
+      "root": "F",
+      "quality": "7",
+      "label": "F7"
+    },
+    {
+      "start_s": 22.0,
+      "end_s": 24.0,
+      "root": "C",
+      "quality": "7",
+      "label": "C7"
+    },
+    {
+      "start_s": 24.0,
+      "end_s": 26.0,
+      "root": "F",
+      "quality": "7",
+      "label": "F7"
+    },
+    {
+      "start_s": 26.0,
+      "end_s": 28.0,
+      "root": "Bb",
+      "quality": "7",
+      "label": "Bb7"
+    },
+    {
+      "start_s": 28.0,
+      "end_s": 30.0,
+      "root": "F",
+      "quality": "7",
+      "label": "F7"
+    },
+    {
+      "start_s": 30.0,
+      "end_s": 32.0,
+      "root": "F",
+      "quality": "7",
+      "label": "F7"
+    },
+    {
+      "start_s": 32.0,
+      "end_s": 34.0,
+      "root": "Bb",
+      "quality": "7",
+      "label": "Bb7"
+    },
+    {
+      "start_s": 34.0,
+      "end_s": 36.0,
+      "root": "Bb",
+      "quality": "7",
+      "label": "Bb7"
+    },
+    {
+      "start_s": 36.0,
+      "end_s": 38.0,
+      "root": "F",
+      "quality": "7",
+      "label": "F7"
+    },
+    {
+      "start_s": 38.0,
+      "end_s": 40.0,
+      "root": "F",
+      "quality": "7",
+      "label": "F7"
+    },
+    {
+      "start_s": 40.0,
+      "end_s": 42.0,
+      "root": "C",
+      "quality": "7",
+      "label": "C7"
+    },
+    {
+      "start_s": 42.0,
+      "end_s": 44.0,
+      "root": "Bb",
+      "quality": "7",
+      "label": "Bb7"
+    },
+    {
+      "start_s": 44.0,
+      "end_s": 46.0,
+      "root": "F",
+      "quality": "7",
+      "label": "F7"
+    },
+    {
+      "start_s": 46.0,
+      "end_s": 48.0,
+      "root": "C",
+      "quality": "7",
+      "label": "C7"
+    }
+  ],
+  "scales": [
+    {
+      "start_s": 0.0,
+      "end_s": 48.0,
+      "root": "F",
+      "kind": "blues",
+      "label": "F blues"
+    },
+    {
+      "start_s": 0.0,
+      "end_s": 48.0,
+      "root": "F",
+      "kind": "minor_pentatonic",
+      "label": "F minor pentatonic"
+    },
+    {
+      "start_s": 0.0,
+      "end_s": 48.0,
+      "root": "F",
+      "kind": "mixolydian",
+      "label": "F mixolydian"
+    }
+  ],
+  "form": {
+    "label": "12-bar blues",
+    "bar_pattern": "I7-IV7-I7-I7 / IV7-IV7-I7-I7 / V7-IV7-I7-V7",
+    "choruses": 2
+  }
+}

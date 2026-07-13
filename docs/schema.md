@@ -1,0 +1,52 @@
+# Analysis Result Schema
+
+`python -m backend.analyze <audio> -o out.json` writes one JSON object. The same
+shape is the API/UI contract.
+
+Required top-level fields:
+
+- `analysis_id`: string derived from the input filename or API job id.
+- `status`: `queued`, `running`, `complete`, or `failed`.
+- `error`: nullable string.
+- `tuning_offset_cents`: nullable number; positive means the source piano is sharp.
+- `transcription_engine`: `{name, version}`.
+- `notes`: transcribed MIDI-style events `{pitch, onset_s, offset_s, velocity}`.
+- `sections`: ordered musical sections.
+- `overall_key`: nullable string label.
+- `form`: nullable string; `null` means no confident form claim. When a repeating chord
+  cycle is detected it reads like `repeating 8-chord cycle`; the 12-bar blues label takes
+  precedence when the blues detector fires.
+- `form_sections`: ordered high-level form blocks `{start_s, end_s, label}`. Labels are
+  `Chorus 1`, `Chorus 2`, ... for a detected repeating cycle (or blues choruses), and fall
+  back to neutral `Section 1`, `Section 2`, ... aligned to the harmonic `sections` when no
+  cycle is found.
+- `chord_track`: flat, fine-grained chord timeline `{start_s, end_s, label}` covering the
+  whole recording (one entry per detected chord event, before per-section aggregation).
+  The richer per-section `chords` field is retained for compatibility.
+- `confidence`: 0..1 aggregate analysis confidence.
+- `no_piano`: boolean, true when the note event surface is too sparse to analyze.
+- `annotation_metadata`: optional object added by the browser's **Save JSON** action.
+  It identifies the `piano-reader-analysis` format and records its version, save/export
+  time, and that note events remained read-only. `chord_track` and `form_sections`
+  contain the user's current corrected timelines.
+- `detected_timelines`: optional preserved copy of the model-generated `chord_track` and
+  `form_sections`, created the first time corrections are saved to the local library.
+  This is the source used by **Reset detected** and is not modified by later corrections.
+
+Saved JSON files intentionally do not embed source audio. Opening one restores the
+piano roll, inferred details, and editable timelines without rerunning transcription;
+playback requires analyzing or otherwise reopening the source audio separately.
+
+Each section contains:
+
+- `start_s`, `end_s`: section bounds in seconds.
+- `key`: nullable key/tonal-center label such as `C major`, `D dorian`, or `F blues`.
+- `chords`: chord events with `start_s`, `end_s`, `root`, `root_pc`, `quality`,
+  `label`, and `score`.
+- `scales`: ranked scale-use candidates with `root`, `root_pc`, `kind`, `label`, and
+  `score`.
+- `evidence.pitch_class_histogram`: normalized 12-bin pitch-class support, C through B.
+- `evidence.bass_notes`: low-register note events supporting bass/root inference.
+
+Compatibility note: `note_events` is currently emitted as an alias of `notes` for older
+tests and scripts. New consumers should read `notes`.

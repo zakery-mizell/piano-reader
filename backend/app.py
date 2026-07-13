@@ -1,0 +1,438 @@
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shutil
+import threading
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from fastapi import Body, FastAPI, File, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from backend.analyze import analyze_audio as run_analysis
+from backend.pipeline.decode import SUPPORTED_EXTENSIONS, PipelineError, decode_audio
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+FRONTEND_DIR = ROOT_DIR / "frontend"
+DEFAULT_DATA_DIR = ROOT_DIR / "analysis-output" / "api"
+UPLOAD_CHUNK_BYTES = 1024 * 1024
+MAX_WORKERS = max(1, int(os.environ.get("PIANO_READER_API_WORKERS", "1")))
+CONTENT_TYPES = {
+    ".wav": "audio/wav",
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+}
+ANALYSIS_ID_PATTERN = re.compile(r"^[a-f0-9]{32}$")
+METADATA_FILENAME = "metadata.json"
+
+
+@dataclass
+class AnalysisJob:
+    analysis_id: str
+    status: str
+    progress: float
+    upload_path: Path
+    result_path: Path
+    original_filename: str
+    error: str | None = None
+    created_at: float = 0.0
+    updated_at: float = 0.0
+
+
+app = FastAPI(title="piano-reader", version="0.1.0")
+_executor = ThreadPoolExecutor(max_workers=MAX_WORKERS, thread_name_prefix="piano-reader-api")
+_jobs: dict[str, AnalysisJob] = {}
+_jobs_lock = threading.Lock()
+
+
+def _data_dir() -> Path:
+    return Path(os.environ.get("PIANO_READER_DATA_DIR", DEFAULT_DATA_DIR))
+
+
+def _job_dir(analysis_id: str) -> Path:
+    return _data_dir() / analysis_id
+
+
+def _valid_analysis_id(analysis_id: str) -> bool:
+    return bool(ANALYSIS_ID_PATTERN.fullmatch(analysis_id))
+
+
+def _now() -> float:
+    return time.time()
+
+
+def _json_error(status_code: int, message: str) -> JSONResponse:
+    return JSONResponse(status_code=status_code, content={"error": message})
+
+
+def _job_payload(job: AnalysisJob) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "analysis_id": job.analysis_id,
+        "status": job.status,
+        "progress": job.progress,
+        "error": job.error,
+        "created_at": job.created_at,
+        "updated_at": job.updated_at,
+        "audio_url": f"/api/analyses/{job.analysis_id}/audio",
+    }
+    if job.status == "completed":
+        payload["result_url"] = f"/api/analyses/{job.analysis_id}/result"
+    return payload
+
+
+def _get_memory_job(analysis_id: str) -> AnalysisJob | None:
+    with _jobs_lock:
+        return _jobs.get(analysis_id)
+
+
+def _load_job_from_disk(analysis_id: str) -> AnalysisJob | None:
+    if not _valid_analysis_id(analysis_id):
+        return None
+    analysis_dir = _job_dir(analysis_id)
+    result_path = analysis_dir / "result.json"
+    if not result_path.is_file():
+        return None
+    audio_paths = [analysis_dir / f"{analysis_id}{suffix}" for suffix in sorted(SUPPORTED_EXTENSIONS)]
+    upload_path = next((path for path in audio_paths if path.is_file()), None)
+    if upload_path is None:
+        return None
+
+    metadata: dict[str, Any] = {}
+    metadata_path = analysis_dir / METADATA_FILENAME
+    if metadata_path.is_file():
+        try:
+            loaded = json.loads(metadata_path.read_text())
+            if isinstance(loaded, dict):
+                metadata = loaded
+        except (OSError, ValueError):
+            metadata = {}
+    stat = result_path.stat()
+    return AnalysisJob(
+        analysis_id=analysis_id,
+        status="completed",
+        progress=1.0,
+        upload_path=upload_path,
+        result_path=result_path,
+        original_filename=str(metadata.get("original_filename") or f"Saved analysis {analysis_id[:8]}"),
+        created_at=float(metadata.get("created_at") or stat.st_ctime),
+        updated_at=float(metadata.get("updated_at") or stat.st_mtime),
+    )
+
+
+def _get_job(analysis_id: str) -> AnalysisJob | None:
+    job = _get_memory_job(analysis_id)
+    if job is not None:
+        return job
+    recovered = _load_job_from_disk(analysis_id)
+    if recovered is None:
+        return None
+    with _jobs_lock:
+        return _jobs.setdefault(analysis_id, recovered)
+
+
+def _write_job_metadata(job: AnalysisJob) -> None:
+    metadata = {
+        "analysis_id": job.analysis_id,
+        "original_filename": job.original_filename,
+        "created_at": job.created_at,
+        "updated_at": job.updated_at,
+    }
+    destination = _job_dir(job.analysis_id) / METADATA_FILENAME
+    temporary = destination.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(metadata, indent=2) + "\n")
+    os.replace(temporary, destination)
+
+
+def _write_result_atomic(path: Path, result: dict[str, Any]) -> None:
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(result, indent=2) + "\n")
+    os.replace(temporary, path)
+
+
+def _set_job_status(analysis_id: str, *, status: str, progress: float, error: str | None = None) -> None:
+    with _jobs_lock:
+        job = _jobs[analysis_id]
+        job.status = status
+        job.progress = progress
+        job.error = error
+        job.updated_at = _now()
+
+
+def _safe_filename(filename: str | None) -> str:
+    if not filename:
+        return "upload"
+    return Path(filename).name or "upload"
+
+
+async def _save_upload(upload: UploadFile, destination: Path) -> int:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    byte_count = 0
+    with destination.open("wb") as handle:
+        while True:
+            chunk = await upload.read(UPLOAD_CHUNK_BYTES)
+            if not chunk:
+                break
+            byte_count += len(chunk)
+            handle.write(chunk)
+    return byte_count
+
+
+def _validate_uploaded_audio(path: Path) -> None:
+    # Use the shared decoder for API upload validation so corrupt containers fail
+    # the same way they fail through the CLI analysis path.
+    decode_audio(path)
+
+
+def _run_analysis_job(analysis_id: str) -> None:
+    job = _get_job(analysis_id)
+    if job is None:
+        return
+
+    _set_job_status(analysis_id, status="processing", progress=0.2)
+    try:
+        result = run_analysis(job.upload_path)
+        _write_result_atomic(job.result_path, result)
+    except PipelineError as exc:
+        _set_job_status(analysis_id, status="failed", progress=1.0, error=str(exc))
+        return
+    except Exception as exc:  # pragma: no cover - exercised by real failures, not expected tests.
+        _set_job_status(analysis_id, status="failed", progress=1.0, error=f"analysis failed: {exc}")
+        return
+
+    _set_job_status(analysis_id, status="completed", progress=1.0)
+    completed = _get_memory_job(analysis_id)
+    if completed is not None:
+        _write_job_metadata(completed)
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+def _result_duration(result: dict[str, Any]) -> float:
+    ends: list[float] = []
+    for field in ("notes", "sections", "form_sections", "chord_track", "chords"):
+        for item in result.get(field, []):
+            if isinstance(item, dict):
+                value = item.get("offset_s" if field == "notes" else "end_s")
+                if isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(float(value)):
+                    ends.append(float(value))
+    return max(ends, default=0.0)
+
+
+def _validate_timeline(items: Any, *, kind: str, duration_s: float) -> list[dict[str, Any]]:
+    if not isinstance(items, list):
+        raise ValueError(f"{kind} timeline must be an array")
+    validated: list[dict[str, Any]] = []
+    for index, item in enumerate(items):
+        if not isinstance(item, dict):
+            raise ValueError(f"{kind} item {index} must be an object")
+        label = item.get("label")
+        start = item.get("start_s")
+        end = item.get("end_s")
+        if not isinstance(label, str) or not label.strip() or len(label.strip()) > 80:
+            raise ValueError(f"{kind} item {index} has an invalid label")
+        if (
+            not isinstance(start, int | float)
+            or isinstance(start, bool)
+            or not isinstance(end, int | float)
+            or isinstance(end, bool)
+            or not math.isfinite(float(start))
+            or not math.isfinite(float(end))
+            or float(start) < 0
+            or float(end) <= float(start)
+        ):
+            raise ValueError(f"{kind} item {index} has an invalid time range")
+        if duration_s > 0 and float(end) > duration_s + 0.05:
+            raise ValueError(f"{kind} item {index} ends after the recording")
+        validated.append(
+            {
+                "start_s": round(float(start), 3),
+                "end_s": round(float(end), 3),
+                "label": label.strip(),
+            }
+        )
+    return sorted(validated, key=lambda item: (item["start_s"], item["end_s"], item["label"]))
+
+
+def _saved_analysis_summary(job: AnalysisJob) -> dict[str, Any] | None:
+    try:
+        result = json.loads(job.result_path.read_text())
+    except (OSError, ValueError):
+        return None
+    return {
+        "analysis_id": job.analysis_id,
+        "original_filename": job.original_filename,
+        "created_at": job.created_at,
+        "updated_at": job.updated_at,
+        "overall_key": result.get("overall_key"),
+        "form": result.get("form"),
+        "duration_s": round(_result_duration(result), 3),
+        "note_count": len(result.get("notes", [])) if isinstance(result.get("notes"), list) else 0,
+        "audio_url": f"/api/analyses/{job.analysis_id}/audio",
+        "result_url": f"/api/analyses/{job.analysis_id}/result",
+    }
+
+
+@app.get("/api/analyses")
+def list_saved_analyses() -> JSONResponse:
+    root = _data_dir()
+    summaries: list[dict[str, Any]] = []
+    if root.is_dir():
+        for analysis_dir in root.iterdir():
+            if not analysis_dir.is_dir() or not _valid_analysis_id(analysis_dir.name):
+                continue
+            # Legacy validation artifacts predate library metadata and often have no
+            # meaningful filename. Keep the user-facing library limited to analyses
+            # created by persistence-aware versions of the app.
+            if not (analysis_dir / METADATA_FILENAME).is_file():
+                continue
+            job = _get_job(analysis_dir.name)
+            if job is None or job.status != "completed":
+                continue
+            summary = _saved_analysis_summary(job)
+            if summary is not None:
+                summaries.append(summary)
+    summaries.sort(key=lambda item: (item["updated_at"], item["analysis_id"]), reverse=True)
+    return JSONResponse(content={"analyses": summaries})
+
+
+@app.post("/api/analyses", status_code=202)
+async def create_analysis(file: UploadFile = File(...)) -> JSONResponse:
+    original_filename = _safe_filename(file.filename)
+    suffix = Path(original_filename).suffix.lower()
+    if suffix not in SUPPORTED_EXTENSIONS:
+        supported = ", ".join(sorted(SUPPORTED_EXTENSIONS))
+        return _json_error(415, f"unsupported audio extension '{suffix or '<none>'}'; supported: {supported}")
+
+    analysis_id = uuid.uuid4().hex
+    analysis_dir = _job_dir(analysis_id)
+    upload_path = analysis_dir / f"{analysis_id}{suffix}"
+    result_path = analysis_dir / "result.json"
+
+    try:
+        byte_count = await _save_upload(file, upload_path)
+        if byte_count == 0:
+            raise PipelineError("empty upload")
+        _validate_uploaded_audio(upload_path)
+    except PipelineError as exc:
+        shutil.rmtree(analysis_dir, ignore_errors=True)
+        return _json_error(400, str(exc))
+    except Exception as exc:
+        shutil.rmtree(analysis_dir, ignore_errors=True)
+        return _json_error(400, f"could not read uploaded audio: {exc}")
+
+    timestamp = _now()
+    job = AnalysisJob(
+        analysis_id=analysis_id,
+        status="pending",
+        progress=0.0,
+        upload_path=upload_path,
+        result_path=result_path,
+        original_filename=original_filename,
+        created_at=timestamp,
+        updated_at=timestamp,
+    )
+    with _jobs_lock:
+        _jobs[analysis_id] = job
+    _write_job_metadata(job)
+    response_payload = _job_payload(job)
+    _executor.submit(_run_analysis_job, analysis_id)
+    return JSONResponse(status_code=202, content=response_payload)
+
+
+@app.get("/api/analyses/{analysis_id}")
+def get_analysis_status(analysis_id: str) -> JSONResponse:
+    job = _get_job(analysis_id)
+    if job is None:
+        return _json_error(404, "analysis not found")
+    return JSONResponse(content=_job_payload(job))
+
+
+@app.get("/api/analyses/{analysis_id}/result")
+def get_analysis_result(analysis_id: str) -> JSONResponse:
+    job = _get_job(analysis_id)
+    if job is None:
+        return _json_error(404, "analysis not found")
+    if job.status == "failed":
+        return _json_error(409, job.error or "analysis failed")
+    if job.status != "completed":
+        return _json_error(409, "analysis is not complete")
+    if not job.result_path.exists():
+        return _json_error(500, "analysis result is missing")
+    return JSONResponse(content=json.loads(job.result_path.read_text()))
+
+
+@app.put("/api/analyses/{analysis_id}/annotations")
+def save_analysis_annotations(analysis_id: str, payload: dict[str, Any] = Body(...)) -> JSONResponse:
+    job = _get_job(analysis_id)
+    if job is None:
+        return _json_error(404, "analysis not found")
+    if job.status != "completed" or not job.result_path.is_file():
+        return _json_error(409, "analysis is not complete")
+    try:
+        result = json.loads(job.result_path.read_text())
+        duration_s = _result_duration(result)
+        chord_track = _validate_timeline(payload.get("chord_track"), kind="chord", duration_s=duration_s)
+        form_sections = _validate_timeline(payload.get("form_sections"), kind="section", duration_s=duration_s)
+    except (OSError, ValueError) as exc:
+        return _json_error(422, str(exc))
+
+    if not isinstance(result.get("detected_timelines"), dict):
+        result["detected_timelines"] = {
+            "chord_track": result.get("chord_track", []),
+            "form_sections": result.get("form_sections", []),
+        }
+    saved_at = _now()
+    result["chord_track"] = chord_track
+    result["form_sections"] = form_sections
+    result["annotation_metadata"] = {
+        "format": "piano-reader-analysis",
+        "version": 1,
+        "saved_at": saved_at,
+        "notes_read_only": True,
+    }
+    try:
+        _write_result_atomic(job.result_path, result)
+        with _jobs_lock:
+            memory_job = _jobs.get(analysis_id)
+            if memory_job is not None:
+                memory_job.updated_at = saved_at
+                job = memory_job
+        _write_job_metadata(job)
+    except OSError as exc:
+        return _json_error(500, f"could not save analysis: {exc}")
+    return JSONResponse(content={"status": "saved", "updated_at": saved_at, "result": result})
+
+
+@app.get("/api/analyses/{analysis_id}/audio")
+def get_analysis_audio(analysis_id: str) -> Response:
+    job = _get_job(analysis_id)
+    if job is None:
+        return _json_error(404, "analysis not found")
+    if not job.upload_path.exists():
+        return _json_error(404, "uploaded audio is missing")
+    media_type = CONTENT_TYPES.get(job.upload_path.suffix.lower(), "application/octet-stream")
+    return FileResponse(
+        job.upload_path,
+        media_type=media_type,
+        headers={"Accept-Ranges": "bytes"},
+    )
+
+
+def _reset_state_for_tests() -> None:
+    with _jobs_lock:
+        _jobs.clear()
+
+
+if FRONTEND_DIR.exists():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

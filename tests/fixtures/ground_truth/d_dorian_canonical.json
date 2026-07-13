@@ -1,0 +1,88 @@
+{
+  "id": "d_dorian_canonical",
+  "title": "Canonical D-dorian bass-aware scenario",
+  "duration_s": 31.9,
+  "bpm": 120,
+  "roles": [
+    "d_dorian_canonical",
+    "scale_dorian",
+    "blue_note_gestures"
+  ],
+  "tags": [
+    "bass-aware",
+    "c-pentatonic-melody",
+    "low-d-bass"
+  ],
+  "midi_path": "midi/d_dorian_canonical.mid",
+  "note_events_path": "note_events/d_dorian_canonical.json",
+  "keys": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "label": "D dorian",
+      "tonic": "D",
+      "mode": "dorian"
+    }
+  ],
+  "sections": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "key": "D dorian",
+      "chords": [
+        {
+          "start_s": 0.0,
+          "end_s": 32.0,
+          "root": "D",
+          "quality": "m7",
+          "label": "Dm7"
+        }
+      ],
+      "scales": [
+        {
+          "start_s": 0.0,
+          "end_s": 32.0,
+          "root": "D",
+          "kind": "dorian",
+          "label": "D dorian"
+        },
+        {
+          "start_s": 0.0,
+          "end_s": 32.0,
+          "root": "C",
+          "kind": "major_pentatonic",
+          "label": "C major pentatonic"
+        }
+      ],
+      "expectation": "Low D bass makes this D minor / D dorian territory, not C major."
+    }
+  ],
+  "chords": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "root": "D",
+      "quality": "m7",
+      "label": "Dm7"
+    }
+  ],
+  "scales": [
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "root": "D",
+      "kind": "dorian",
+      "label": "D dorian"
+    },
+    {
+      "start_s": 0.0,
+      "end_s": 32.0,
+      "root": "C",
+      "kind": "major_pentatonic",
+      "label": "C major pentatonic"
+    }
+  ],
+  "form": {
+    "label": "modal vamp"
+  }
+}
