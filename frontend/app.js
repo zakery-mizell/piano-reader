@@ -348,6 +348,22 @@ function bindWorkspaceControls() {
 }
 
 function bindPlaybackControls() {
+  window.addEventListener("keydown", (event) => {
+    if (event.code !== "Space" || event.repeat) {
+      return;
+    }
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    // Let form fields and focused controls keep their native spacebar behavior.
+    if (target?.closest("input, select, textarea, button, a, summary, [contenteditable], [role='button']")) {
+      return;
+    }
+    if (!state.waveSurfer || el.playPauseButton.disabled) {
+      return;
+    }
+    event.preventDefault();
+    el.playPauseButton.click();
+  });
+
   el.playPauseButton.addEventListener("click", async () => {
     if (!state.waveSurfer) {
       return;
