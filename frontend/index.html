@@ -56,6 +56,15 @@
           >
         </div>
 
+        <div class="engine-control">
+          <label for="engineSelect">Transcription model</label>
+          <select id="engineSelect" data-testid="engine-select">
+            <option value="piano_transcription_inference" selected>Piano model (current default)</option>
+            <option value="muscriptor-large" disabled>Mirelo / MuScriptor Large (download required)</option>
+          </select>
+          <p id="engineHelp">The default remains selected until the Mirelo model proves better on your music.</p>
+        </div>
+
         <section class="saved-library" aria-labelledby="savedLibraryTitle" data-testid="saved-library">
           <div class="saved-library-header">
             <div>
@@ -97,6 +106,10 @@
           <div class="summary-item">
             <span>Confidence</span>
             <strong id="confidenceValue" data-testid="confidence-value">Unknown</strong>
+          </div>
+          <div class="summary-item">
+            <span>Transcriber</span>
+            <strong id="transcriberValue" data-testid="transcriber-value">Unknown</strong>
           </div>
         </section>
 

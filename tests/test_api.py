@@ -86,17 +86,34 @@ def _client() -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=transport, base_url="http://testserver")
 
 
-async def _post_audio(client: httpx.AsyncClient, path: Path, *, filename: str | None = None) -> dict[str, Any]:
-    with path.open("rb") as handle:
-        response = await client.post(
-            "/api/analyses",
-            files={"file": (filename or path.name, handle, "application/octet-stream")},
-        )
+async def _post_audio(
+    client: httpx.AsyncClient,
+    path: Path,
+    *,
+    filename: str | None = None,
+    engine: str | None = None,
+) -> dict[str, Any]:
+    response = await _post_raw_audio(client, path, filename=filename, engine=engine)
     assert response.status_code == 202, response.text
     payload = response.json()
     assert payload["status"] in {"pending", "processing"}
     assert payload["progress"] < 1.0
     return payload
+
+
+async def _post_raw_audio(
+    client: httpx.AsyncClient,
+    path: Path,
+    *,
+    filename: str | None = None,
+    engine: str | None = None,
+) -> httpx.Response:
+    with path.open("rb") as handle:
+        return await client.post(
+            "/api/analyses",
+            data={"engine": engine} if engine else None,
+            files={"file": (filename or path.name, handle, "application/octet-stream")},
+        )
 
 
 async def _wait_for_status(
@@ -160,7 +177,7 @@ def test_api_canonical_upload_status_result_and_range(tmp_path: Path, monkeypatc
 def test_api_rejects_bad_uploads_and_stays_healthy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     async def scenario() -> None:
         monkeypatch.setenv("PIANO_READER_DATA_DIR", str(tmp_path / "api-data"))
-        monkeypatch.setattr(api, "run_analysis", lambda path: _fake_result(Path(path)))
+        monkeypatch.setattr(api, "run_analysis", lambda path, **_kwargs: _fake_result(Path(path)))
         valid = tmp_path / "valid.wav"
         _write_silence_wav(valid)
         corrupt = tmp_path / "corrupt.wav"
@@ -201,11 +218,60 @@ def test_app_serves_frontend_index_at_root() -> None:
     asyncio.run(scenario())
 
 
+def test_api_engine_catalog_and_explicit_selection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def scenario() -> None:
+        monkeypatch.setenv("PIANO_READER_DATA_DIR", str(tmp_path / "api-data"))
+        selected: list[str] = []
+
+        def fake_analysis(path: Path, *, engine: str) -> dict[str, Any]:
+            selected.append(engine)
+            result = _fake_result(Path(path))
+            result["transcription_engine"] = {"name": engine, "version": "test"}
+            return result
+
+        monkeypatch.setattr(api, "run_analysis", fake_analysis)
+        monkeypatch.setattr(
+            api,
+            "transcription_engine_catalog",
+            lambda: [
+                {
+                    "id": "piano_transcription_inference",
+                    "label": "Piano model",
+                    "available": True,
+                    "description": "baseline",
+                },
+                {
+                    "id": "muscriptor-large",
+                    "label": "MuScriptor Large",
+                    "available": True,
+                    "description": "candidate",
+                },
+            ],
+        )
+        audio = tmp_path / "engine-test.wav"
+        _write_silence_wav(audio)
+
+        async with _client() as client:
+            catalog = await client.get("/api/transcription-engines")
+            assert catalog.status_code == 200
+            assert catalog.json()["default"] == "piano_transcription_inference"
+
+            upload = await _post_audio(client, audio, engine="muscriptor-large")
+            assert upload["engine"] == "muscriptor-large"
+            await _wait_for_status(client, upload["analysis_id"])
+            assert selected == ["muscriptor-large"]
+
+            unknown = await _post_raw_audio(client, audio, engine="not-a-model")
+            assert unknown.status_code == 422
+
+    asyncio.run(scenario())
+
+
 def test_api_back_to_back_uploads_complete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     async def scenario() -> None:
         monkeypatch.setenv("PIANO_READER_DATA_DIR", str(tmp_path / "api-data"))
 
-        def fake_analysis(path: Path) -> dict[str, Any]:
+        def fake_analysis(path: Path, **_kwargs: Any) -> dict[str, Any]:
             time.sleep(0.05)
             return _fake_result(Path(path))
 
@@ -232,7 +298,7 @@ def test_saved_analysis_survives_restart_and_persists_annotations(
 ) -> None:
     async def scenario() -> None:
         monkeypatch.setenv("PIANO_READER_DATA_DIR", str(tmp_path / "api-data"))
-        monkeypatch.setattr(api, "run_analysis", lambda path: _fake_result(Path(path)))
+        monkeypatch.setattr(api, "run_analysis", lambda path, **_kwargs: _fake_result(Path(path)))
         audio = tmp_path / "my-song.wav"
         _write_silence_wav(audio)
 

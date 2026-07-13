@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import tempfile
 import urllib.request
 import warnings
@@ -17,6 +18,8 @@ import soundfile as sf
 from backend.pipeline.decode import DecodedAudio, PipelineError
 
 DEFAULT_ENGINE = "piano_transcription_inference"
+MUSCRIPTOR_VARIANTS = ("small", "medium", "large")
+MUSCRIPTOR_CACHE_ROOT = Path(__file__).resolve().parents[2] / ".model-cache"
 BASIC_PITCH_ONNX_MODEL = (
     Path(__file__).resolve().parents[2]
     / "backend/.venv/lib/python3.11/site-packages/basic_pitch/saved_models/icassp_2022/nmp.onnx"
@@ -203,13 +206,149 @@ class PianoTranscriptionInferenceTranscriber:
         return _clean_events(events, audio.duration_s)
 
 
+def muscriptor_model_dir(variant: str = "large") -> Path:
+    if variant not in MUSCRIPTOR_VARIANTS:
+        raise TranscriptionError(f"unknown MuScriptor model variant '{variant}'")
+    return MUSCRIPTOR_CACHE_ROOT / f"muscriptor-{variant}"
+
+
+def muscriptor_weights_path(variant: str = "large") -> Path:
+    return muscriptor_model_dir(variant) / "model.safetensors"
+
+
+def _muscriptor_device() -> str:
+    configured = os.environ.get("PIANO_READER_MUSCRIPTOR_DEVICE")
+    if configured:
+        return configured
+    try:
+        import torch
+
+        if torch.backends.mps.is_available():
+            return "mps"
+    except (ImportError, AttributeError):
+        pass
+    return "cpu"
+
+
+class MuscriptorTranscriber:
+    """MuScriptor adapter for opt-in Mirelo/Kyutai comparison runs.
+
+    MuScriptor does not recover velocity, so events use a neutral MIDI velocity.
+    The app is for solo piano, and conditioning on ``acoustic_piano`` prevents
+    instrument-class guesses from leaking non-piano tracks into harmonic analysis.
+    """
+
+    def __init__(self, variant: str = "large", weights_path: Path | None = None) -> None:
+        if variant not in MUSCRIPTOR_VARIANTS:
+            raise TranscriptionError(f"unknown MuScriptor model variant '{variant}'")
+        self.variant = variant
+        self.weights_path = weights_path or muscriptor_weights_path(variant)
+        self.device = _muscriptor_device()
+        self.info = EngineInfo(
+            name=f"muscriptor-{variant}",
+            version=_package_version("muscriptor"),
+        )
+        self._model = None
+
+    def ensure_weights(self) -> None:
+        if self.weights_path.is_file() and self.weights_path.stat().st_size >= 100_000_000:
+            return
+        raise TranscriptionError(
+            f"MuScriptor {self.variant} weights are not downloaded; run "
+            f"'backend/.venv/bin/python -m backend.pipeline.muscriptor_setup {self.variant}'"
+        )
+
+    def _load(self) -> None:
+        if self._model is not None:
+            return
+        self.ensure_weights()
+        try:
+            from muscriptor import TranscriptionModel
+
+            self._model = TranscriptionModel.load_model(
+                weights_path=self.weights_path,
+                device=self.device,
+            )
+        except Exception as exc:
+            raise TranscriptionError(
+                f"MuScriptor {self.variant} could not load on {self.device}: {exc}"
+            ) from exc
+
+    def transcribe(self, audio: DecodedAudio) -> list[dict]:
+        self._load()
+        assert self._model is not None
+
+        try:
+            import torch
+            from muscriptor.events import NoteEndEvent, NoteStartEvent
+
+            tensor = torch.from_numpy(np.asarray(audio.samples, dtype=np.float32))
+            starts: dict[int, NoteStartEvent] = {}
+            events: list[dict] = []
+            for event in self._model.transcribe(
+                (tensor, audio.sample_rate),
+                instruments=["acoustic_piano"],
+                batch_size=1,
+            ):
+                if isinstance(event, NoteStartEvent):
+                    starts[event.index] = event
+                elif isinstance(event, NoteEndEvent):
+                    start = starts.pop(event.start_event_index, event.start_event)
+                    events.append(
+                        {
+                            "pitch": int(start.pitch),
+                            "onset_s": float(start.start_time),
+                            "offset_s": float(event.end_time),
+                            "velocity": 64,
+                        }
+                    )
+        except Exception as exc:
+            raise TranscriptionError(f"MuScriptor {self.variant} failed: {exc}") from exc
+        return _clean_events(events, audio.duration_s)
+
+
+def canonical_engine_name(engine: str) -> str:
+    normalized = engine.strip().lower().replace("_", "-")
+    if normalized in {"basic-pitch", "basic-pitch-onnx"}:
+        return "basic-pitch"
+    if normalized in {"piano-transcription-inference", "pti"}:
+        return "piano_transcription_inference"
+    if normalized in {"mirelo", "muscriptor"}:
+        return "muscriptor-large"
+    if normalized.startswith("mirelo-"):
+        normalized = "muscriptor-" + normalized.removeprefix("mirelo-")
+    if normalized.startswith("muscriptor-") and normalized.removeprefix("muscriptor-") in MUSCRIPTOR_VARIANTS:
+        return normalized
+    raise TranscriptionError(f"unknown transcription engine '{engine}'")
+
+
+def transcription_engine_catalog() -> list[dict]:
+    large_path = muscriptor_weights_path("large")
+    return [
+        {
+            "id": "piano_transcription_inference",
+            "label": "Piano model (current default)",
+            "available": True,
+            "description": "Fast, piano-specific baseline already validated on this project.",
+        },
+        {
+            "id": "muscriptor-large",
+            "label": "Mirelo / MuScriptor Large (experimental)",
+            "available": large_path.is_file() and large_path.stat().st_size >= 100_000_000,
+            "description": "1.4B open multi-instrument model, conditioned here for acoustic piano.",
+        },
+    ]
+
+
 @lru_cache(maxsize=None)
 def get_transcriber(engine: str = DEFAULT_ENGINE) -> Transcriber:
-    normalized = engine.strip().lower()
-    if normalized in {"basic-pitch", "basic_pitch", "basic-pitch-onnx", "basic_pitch_onnx"}:
+    normalized = canonical_engine_name(engine)
+    if normalized == "basic-pitch":
         return BasicPitchTranscriber()
-    if normalized in {"piano_transcription_inference", "piano-transcription-inference", "pti"}:
+    if normalized == "piano_transcription_inference":
         return PianoTranscriptionInferenceTranscriber()
+    if normalized.startswith("muscriptor-"):
+        return MuscriptorTranscriber(variant=normalized.removeprefix("muscriptor-"))
     raise TranscriptionError(f"unknown transcription engine '{engine}'")
 
 

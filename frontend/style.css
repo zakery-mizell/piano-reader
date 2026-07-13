@@ -184,6 +184,38 @@ p {
   gap: 8px;
 }
 
+.engine-control {
+  display: grid;
+  grid-template-columns: auto minmax(260px, 420px) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #171a19;
+}
+
+.engine-control label {
+  font-size: 0.84rem;
+  font-weight: 720;
+}
+
+.engine-control select {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #181c1a;
+  color: var(--text);
+}
+
+.engine-control p {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
 .transport-button {
   min-width: 96px;
   padding: 0 16px;
@@ -330,7 +362,7 @@ p {
 .summary-band {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 1px;
   overflow: hidden;
   background: var(--line);
@@ -1026,6 +1058,10 @@ p {
   }
 
   .editor-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .engine-control {
     grid-template-columns: 1fr;
   }
 }

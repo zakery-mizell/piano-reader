@@ -17,7 +17,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--engine",
         default=DEFAULT_ENGINE,
-        choices=["basic-pitch", "piano_transcription_inference"],
+        choices=["basic-pitch", "piano_transcription_inference", "muscriptor-large"],
         help="Transcription engine adapter to use.",
     )
     parser.add_argument(

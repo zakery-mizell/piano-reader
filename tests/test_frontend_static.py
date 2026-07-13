@@ -42,6 +42,8 @@ def test_frontend_exposes_contract_state_hooks() -> None:
         "data-testid=\"export-analysis\"",
         "data-testid=\"save-corrections\"",
         "data-testid=\"saved-library\"",
+        "data-testid=\"engine-select\"",
+        "data-testid=\"transcriber-value\"",
     ]:
         assert hook in index
 
@@ -59,6 +61,8 @@ def test_frontend_exposes_contract_state_hooks() -> None:
         "addTimelineItem",
         "saveCorrectionsToLibrary",
         "loadSavedAnalyses",
+        "loadTranscriptionEngines",
+        "formData.append(\"engine\"",
     ]:
         assert fragment in frontend_text
 

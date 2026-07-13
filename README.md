@@ -17,7 +17,9 @@ entirely on your machine; nothing leaves localhost at runtime.
 The default transcription engine is `piano_transcription_inference` on CPU
 because it scored best on the degraded fixture manifest after tuning
 compensation. The Basic Pitch ONNX adapter remains available behind
-`--engine basic-pitch`.
+`--engine basic-pitch`. Mirelo/Kyutai's open MuScriptor Large model is available
+as an opt-in comparison engine after its one-time gated weight download; it does
+not replace the proven default.
 
 ## Quick start
 
@@ -42,6 +44,9 @@ downloads complete, subsequent launches and every analysis are fully offline.
 
 - **Supported formats:** `.wav`, `.mp3`, `.m4a`. Other extensions and corrupt
   audio are rejected with a readable error.
+- **Transcription model:** choose the current piano-specific model or the
+  experimental **Mirelo / MuScriptor Large** model before uploading. Each saved
+  analysis records and displays which transcriber produced its notes.
 - **Piano roll:** every detected note is drawn by pitch and real recorded time.
   The time guide lines are visual references only; the app does not snap,
   quantize, or impose a meter on the performance. Section colors and boundaries
@@ -85,10 +90,60 @@ Optional engine selection:
 ```bash
 backend/.venv/bin/python -m backend.analyze audio.wav -o out.json --engine piano_transcription_inference
 backend/.venv/bin/python -m backend.analyze audio.wav -o out.json --engine basic-pitch
+backend/.venv/bin/python -m backend.analyze audio.wav -o out.json --engine muscriptor-large
 ```
 
 `backend.pipeline.cli` remains as a compatibility wrapper around the same
 integrated analyzer.
+
+## Experimental Mirelo / MuScriptor Large
+
+The open model behind Mirelo's release is **MuScriptor Large** (1.4B
+parameters). Its weights use the **CC BY-NC 4.0** license, so they are suitable
+for non-commercial experimentation but are not a drop-in commercial dependency.
+Mirelo also states that its hosted Studio uses a separately improved model
+trained on more data, so local open-weight results are not expected to exactly
+match the website demo.
+
+One-time setup:
+
+1. Accept the license at <https://huggingface.co/MuScriptor/muscriptor-large>.
+2. Authenticate locally without putting the token in this repository:
+
+   ```bash
+   backend/.venv/bin/hf auth login
+   ```
+
+3. Download the weights:
+
+   ```bash
+   backend/.venv/bin/python -m backend.pipeline.muscriptor_setup large
+   ```
+
+The 5.1 GiB checkpoint is stored under the ignored project-local directory
+`.model-cache/muscriptor-large/`; it is never committed to GitHub and is never
+downloaded during an analysis. On this Apple Silicon Mac the adapter uses MPS,
+conditions the multi-instrument model on `acoustic_piano`, and uses neutral MIDI
+velocity because MuScriptor recovers pitch and timing but not loudness.
+
+The reproducible comparison command is:
+
+```bash
+backend/.venv/bin/python -m backend.benchmarks.compare_transcription \
+  --engine muscriptor-large \
+  --fixtures c_major_piece d_dorian_canonical arpeggiated_chord_progression \
+  --kinds clean degraded \
+  --output analysis-output/benchmarks/muscriptor-large.json
+```
+
+The same command with `--engine piano_transcription_inference` is the fixed
+baseline. On the representative six-case run, MuScriptor Large scored **0.885**
+mean pitch-exact onset F1 versus **0.892** for the default. It improved two
+degraded cases but regressed several clean cases, used about **11.0 GB** peak RAM
+versus **1.9 GB**, and ran at **0.81×** audio duration versus **0.30×**. That is
+why it remains an editable per-upload choice rather than the default.
+The complete per-case record and reproduction commands are in
+**`docs/mirelo-evaluation.md`**.
 
 ## Fixture Workflow
 
@@ -144,9 +199,9 @@ its output:
   confident form is present. It is not a general structural analyzer.
 - **Solo piano only.** The pipeline assumes a single, unaccompanied piano.
   Ensembles, vocals, or other instruments are out of scope and degrade results.
-- **No persistence across restarts.** Uploaded analyses live only in the running
-  server's memory; the visible analysis list is not restored after the server
-  restarts.
+- **Local persistence only.** Saved analyses and corrections survive app
+  restarts on this Mac, but they are not synced to cloud storage. Export JSON for
+  portable backups; exported JSON intentionally does not embed the source audio.
 - **Limited chord vocabulary.** The chord vocabulary is
   `{maj, min, dim, aug, 6, m6, 7, maj7, m7, m7b5}`. Sixth and minor-sixth chords (6/m6)
   are now detected via **bass-aware disambiguation**: because a 6th chord shares its exact

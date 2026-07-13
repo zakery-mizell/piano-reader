@@ -9,6 +9,7 @@ dependencies = [
   "librosa",
   "mido",
   "music21",
+  "muscriptor==0.2.1",
   "numpy",
   "onnxruntime",
   "piano-transcription-inference",

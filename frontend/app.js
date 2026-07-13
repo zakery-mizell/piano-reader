@@ -42,6 +42,8 @@ const el = {
   detailTime: document.querySelector("#detailTime"),
   detailTitle: document.querySelector("#detailTitle"),
   dropZone: document.querySelector("#dropZone"),
+  engineHelp: document.querySelector("#engineHelp"),
+  engineSelect: document.querySelector("#engineSelect"),
   evidenceJson: document.querySelector("#evidenceJson"),
   fileInput: document.querySelector("#fileInput"),
   formValue: document.querySelector("#formValue"),
@@ -76,6 +78,7 @@ const el = {
   statusTitle: document.querySelector("#statusTitle"),
   timeReadout: document.querySelector("#timeReadout"),
   timelineRuler: document.querySelector("#timelineRuler"),
+  transcriberValue: document.querySelector("#transcriberValue"),
   tuningValue: document.querySelector("#tuningValue"),
   waveform: document.querySelector("#waveform"),
   exportAnalysisButton: document.querySelector("#exportAnalysisButton"),
@@ -92,8 +95,38 @@ function init() {
   bindWorkspaceControls();
   resetDetails();
   exposeDebugSurface();
+  loadTranscriptionEngines();
   loadSavedAnalyses();
   resumeAnalysisFromUrl();
+}
+
+async function loadTranscriptionEngines() {
+  try {
+    const catalog = await requestJson("/api/transcription-engines");
+    const previous = el.engineSelect.value;
+    el.engineSelect.replaceChildren();
+    for (const engine of catalog.engines || []) {
+      const option = document.createElement("option");
+      option.value = exactText(engine.id);
+      option.textContent = engine.available
+        ? exactText(engine.label)
+        : `${exactText(engine.label)} (download required)`;
+      option.disabled = !engine.available;
+      el.engineSelect.append(option);
+    }
+    const selectable = Array.from(el.engineSelect.options).find(
+      (option) => !option.disabled && option.value === previous,
+    );
+    el.engineSelect.value = selectable ? previous : exactText(catalog.default);
+    const selected = (catalog.engines || []).find((engine) => engine.id === el.engineSelect.value);
+    el.engineHelp.textContent = selected?.description || "Choose the transcription model for new uploads.";
+    el.engineSelect.addEventListener("change", () => {
+      const item = (catalog.engines || []).find((engine) => engine.id === el.engineSelect.value);
+      el.engineHelp.textContent = item?.description || "Choose the transcription model for new uploads.";
+    });
+  } catch (_error) {
+    el.engineHelp.textContent = "Using the current piano-specific transcription model.";
+  }
 }
 
 function resumeAnalysisFromUrl() {
@@ -293,6 +326,7 @@ async function startUpload(file) {
 
   const formData = new FormData();
   formData.append("file", file, file.name);
+  formData.append("engine", el.engineSelect.value);
 
   try {
     const upload = await requestJson("/api/analyses", {
@@ -391,6 +425,7 @@ function renderSavedAnalyses(analyses) {
     name.textContent = analysis.original_filename || `Analysis ${exactText(analysis.analysis_id).slice(0, 8)}`;
     const details = [
       analysis.overall_key || "Unknown key",
+      analysis.transcription_engine?.name || "Unknown transcriber",
       `${exactText(analysis.note_count || 0)} notes`,
       formatTime(numeric(analysis.duration_s, 0)),
       formatSavedDate(analysis.updated_at),
@@ -819,6 +854,7 @@ function renderSummary(result) {
   );
   setExactValue(el.formValue, result.form, "Unknown form");
   setExactValue(el.confidenceValue, result.confidence, "Unknown");
+  setExactValue(el.transcriberValue, result.transcription_engine?.name, "Unknown");
 }
 
 function renderLanes() {

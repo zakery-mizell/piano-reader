@@ -13,12 +13,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from fastapi import Body, FastAPI, File, UploadFile
+from fastapi import Body, FastAPI, File, Form, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend.analyze import analyze_audio as run_analysis
 from backend.pipeline.decode import SUPPORTED_EXTENSIONS, PipelineError, decode_audio
+from backend.pipeline.transcribe import (
+    DEFAULT_ENGINE,
+    canonical_engine_name,
+    transcription_engine_catalog,
+)
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 FRONTEND_DIR = ROOT_DIR / "frontend"
@@ -42,6 +47,7 @@ class AnalysisJob:
     upload_path: Path
     result_path: Path
     original_filename: str
+    engine: str = DEFAULT_ENGINE
     error: str | None = None
     created_at: float = 0.0
     updated_at: float = 0.0
@@ -78,6 +84,7 @@ def _job_payload(job: AnalysisJob) -> dict[str, Any]:
         "analysis_id": job.analysis_id,
         "status": job.status,
         "progress": job.progress,
+        "engine": job.engine,
         "error": job.error,
         "created_at": job.created_at,
         "updated_at": job.updated_at,
@@ -122,6 +129,7 @@ def _load_job_from_disk(analysis_id: str) -> AnalysisJob | None:
         upload_path=upload_path,
         result_path=result_path,
         original_filename=str(metadata.get("original_filename") or f"Saved analysis {analysis_id[:8]}"),
+        engine=str(metadata.get("engine") or DEFAULT_ENGINE),
         created_at=float(metadata.get("created_at") or stat.st_ctime),
         updated_at=float(metadata.get("updated_at") or stat.st_mtime),
     )
@@ -142,6 +150,7 @@ def _write_job_metadata(job: AnalysisJob) -> None:
     metadata = {
         "analysis_id": job.analysis_id,
         "original_filename": job.original_filename,
+        "engine": job.engine,
         "created_at": job.created_at,
         "updated_at": job.updated_at,
     }
@@ -198,7 +207,7 @@ def _run_analysis_job(analysis_id: str) -> None:
 
     _set_job_status(analysis_id, status="processing", progress=0.2)
     try:
-        result = run_analysis(job.upload_path)
+        result = run_analysis(job.upload_path, engine=job.engine)
         _write_result_atomic(job.result_path, result)
     except PipelineError as exc:
         _set_job_status(analysis_id, status="failed", progress=1.0, error=str(exc))
@@ -278,6 +287,7 @@ def _saved_analysis_summary(job: AnalysisJob) -> dict[str, Any] | None:
         "form": result.get("form"),
         "duration_s": round(_result_duration(result), 3),
         "note_count": len(result.get("notes", [])) if isinstance(result.get("notes"), list) else 0,
+        "transcription_engine": result.get("transcription_engine"),
         "audio_url": f"/api/analyses/{job.analysis_id}/audio",
         "result_url": f"/api/analyses/{job.analysis_id}/result",
     }
@@ -306,8 +316,35 @@ def list_saved_analyses() -> JSONResponse:
     return JSONResponse(content={"analyses": summaries})
 
 
+@app.get("/api/transcription-engines")
+def list_transcription_engines() -> JSONResponse:
+    return JSONResponse(
+        content={
+            "default": DEFAULT_ENGINE,
+            "engines": transcription_engine_catalog(),
+        }
+    )
+
+
 @app.post("/api/analyses", status_code=202)
-async def create_analysis(file: UploadFile = File(...)) -> JSONResponse:
+async def create_analysis(
+    file: UploadFile = File(...),
+    engine: str = Form(DEFAULT_ENGINE),
+) -> JSONResponse:
+    try:
+        selected_engine = canonical_engine_name(engine)
+    except PipelineError as exc:
+        return _json_error(422, str(exc))
+    catalog_item = next(
+        (item for item in transcription_engine_catalog() if item["id"] == selected_engine),
+        None,
+    )
+    if catalog_item is not None and not catalog_item["available"]:
+        return _json_error(
+            409,
+            f"{catalog_item['label']} is not ready; download its weights before uploading",
+        )
+
     original_filename = _safe_filename(file.filename)
     suffix = Path(original_filename).suffix.lower()
     if suffix not in SUPPORTED_EXTENSIONS:
@@ -339,6 +376,7 @@ async def create_analysis(file: UploadFile = File(...)) -> JSONResponse:
         upload_path=upload_path,
         result_path=result_path,
         original_filename=original_filename,
+        engine=selected_engine,
         created_at=timestamp,
         updated_at=timestamp,
     )
