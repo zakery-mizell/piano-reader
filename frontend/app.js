@@ -12,6 +12,100 @@ const SECTION_COLORS = [
   { bg: "rgba(198, 121, 186, 0.24)", border: "#c679ba", text: "#ffeefa" },
 ];
 
+const CHORD_STRIP_HEIGHT = 34;
+const MIN_CHORD_LENGTH_S = 0.1;
+// Root spellings accepted by the chord inspector; covers both enharmonic spellings so
+// detected labels (PC_NAMES uses C#/Eb/F#/Ab/Bb) and hand-typed ones keep their spelling.
+const CHORD_ROOTS = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"];
+// value = suffix appended to the root when building a label; the detected vocabulary
+// (maj, m, dim, aug, 6, m6, 7, maj7, m7, m7b5) comes first, then common extensions.
+const CHORD_QUALITIES = [
+  { value: "maj", text: "maj" },
+  { value: "m", text: "min" },
+  { value: "7", text: "7" },
+  { value: "maj7", text: "maj7" },
+  { value: "m7", text: "m7" },
+  { value: "m7b5", text: "m7b5" },
+  { value: "dim", text: "dim" },
+  { value: "dim7", text: "dim7" },
+  { value: "aug", text: "aug" },
+  { value: "6", text: "6" },
+  { value: "m6", text: "m6" },
+  { value: "9", text: "9" },
+  { value: "maj9", text: "maj9" },
+  { value: "m9", text: "m9" },
+  { value: "11", text: "11" },
+  { value: "13", text: "13" },
+  { value: "sus2", text: "sus2" },
+  { value: "sus4", text: "sus4" },
+  { value: "7sus4", text: "7sus4" },
+  { value: "add9", text: "add9" },
+  { value: "mMaj7", text: "minMaj7" },
+  { value: "7b9", text: "7b9" },
+  { value: "7#9", text: "7#9" },
+  { value: "7#11", text: "7#11" },
+  { value: "alt", text: "alt" },
+  { value: "5", text: "5" },
+];
+// Spellings people actually type, mapped onto the canonical suffixes above. Checked
+// case-sensitively first (M7 = maj7, m7 = minor 7), then lowercased.
+const CHORD_QUALITY_ALIASES = {
+  "": "maj",
+  "maj": "maj",
+  "major": "maj",
+  "M": "maj",
+  "M7": "maj7",
+  "M9": "maj9",
+  "Δ": "maj7",
+  "Δ7": "maj7",
+  "m": "m",
+  "min": "m",
+  "minor": "m",
+  "-": "m",
+  "7": "7",
+  "dom7": "7",
+  "maj7": "maj7",
+  "ma7": "maj7",
+  "maj9": "maj9",
+  "m7": "m7",
+  "min7": "m7",
+  "-7": "m7",
+  "m7b5": "m7b5",
+  "min7b5": "m7b5",
+  "ø": "m7b5",
+  "ø7": "m7b5",
+  "dim": "dim",
+  "°": "dim",
+  "o": "dim",
+  "dim7": "dim7",
+  "°7": "dim7",
+  "o7": "dim7",
+  "aug": "aug",
+  "+": "aug",
+  "6": "6",
+  "maj6": "6",
+  "m6": "m6",
+  "min6": "m6",
+  "9": "9",
+  "m9": "m9",
+  "min9": "m9",
+  "11": "11",
+  "13": "13",
+  "sus2": "sus2",
+  "sus4": "sus4",
+  "sus": "sus4",
+  "7sus4": "7sus4",
+  "add9": "add9",
+  "mmaj7": "mMaj7",
+  "minmaj7": "mMaj7",
+  "7b9": "7b9",
+  "7#9": "7#9",
+  "7#11": "7#11",
+  "alt": "alt",
+  "7alt": "alt",
+  "5": "5",
+};
+
 const state = {
   analysisId: null,
   audioUrl: null,
@@ -25,6 +119,8 @@ const state = {
   result: null,
   selectedSectionIndex: null,
   selectedFormIndex: null,
+  selectedChordIndex: null,
+  chordDrag: null,
   waveSurfer: null,
 };
 
@@ -87,12 +183,22 @@ const el = {
   chordLane: document.querySelector("#chordLane"),
   chordsTrack: document.querySelector("#chordsTrack"),
   chordLanePlayhead: document.querySelector("#chordLanePlayhead"),
+  pianoChordStrip: document.querySelector("#pianoChordStrip"),
+  chordInspector: document.querySelector("#chordInspector"),
+  chordInspectorTitle: document.querySelector("#chordInspectorTitle"),
+  chordRootSelect: document.querySelector("#chordRootSelect"),
+  chordQualitySelect: document.querySelector("#chordQualitySelect"),
+  chordLabelInput: document.querySelector("#chordLabelInput"),
+  chordStartInput: document.querySelector("#chordStartInput"),
+  chordEndInput: document.querySelector("#chordEndInput"),
+  chordDeleteButton: document.querySelector("#chordDeleteButton"),
 };
 
 function init() {
   bindUploadControls();
   bindPlaybackControls();
   bindWorkspaceControls();
+  bindChordInspector();
   resetDetails();
   exposeDebugSurface();
   loadTranscriptionEngines();
@@ -114,10 +220,11 @@ async function loadTranscriptionEngines() {
       option.disabled = !engine.available;
       el.engineSelect.append(option);
     }
-    const selectable = Array.from(el.engineSelect.options).find(
-      (option) => !option.disabled && option.value === previous,
-    );
-    el.engineSelect.value = selectable ? previous : exactText(catalog.default);
+    const options = Array.from(el.engineSelect.options);
+    const selectable = options.find((option) => !option.disabled && option.value === previous);
+    const defaultOption = options.find((option) => !option.disabled && option.value === exactText(catalog.default));
+    const firstAvailable = options.find((option) => !option.disabled);
+    el.engineSelect.value = selectable ? previous : (defaultOption || firstAvailable || options[0])?.value || "";
     const selected = (catalog.engines || []).find((engine) => engine.id === el.engineSelect.value);
     el.engineHelp.textContent = selected?.description || "Choose the transcription model for new uploads.";
     el.engineSelect.addEventListener("change", () => {
@@ -125,7 +232,7 @@ async function loadTranscriptionEngines() {
       el.engineHelp.textContent = item?.description || "Choose the transcription model for new uploads.";
     });
   } catch (_error) {
-    el.engineHelp.textContent = "Using the current piano-specific transcription model.";
+    el.engineHelp.textContent = "Using the default transcription model.";
   }
 }
 
@@ -302,6 +409,8 @@ async function startUpload(file) {
   state.playheadTime = 0;
   state.result = null;
   state.selectedSectionIndex = null;
+  state.selectedChordIndex = null;
+  el.chordInspector.hidden = true;
   window.history.replaceState({}, "", window.location.pathname);
 
   el.selectedFileName.textContent = file.name;
@@ -467,6 +576,8 @@ function renderResult(result, job) {
   state.audioUrl = job.audio_url || state.audioUrl || `/api/analyses/${state.analysisId}/audio`;
   state.canPersist = true;
   state.duration = estimateDuration(result);
+  state.selectedChordIndex = null;
+  el.chordInspector.hidden = true;
   captureDetectedTimelines();
   window.history.replaceState({}, "", `?analysis=${state.analysisId}`);
 
@@ -500,6 +611,8 @@ function renderImportedResult(result, filename) {
   state.duration = estimateDuration(result);
   state.selectedSectionIndex = null;
   state.selectedFormIndex = null;
+  state.selectedChordIndex = null;
+  el.chordInspector.hidden = true;
   captureDetectedTimelines();
 
   el.selectedFileName.textContent = filename;
@@ -693,6 +806,14 @@ function deleteTimelineItem(kind, index) {
     return;
   }
   timeline.splice(index, 1);
+  if (kind === "chord" && state.selectedChordIndex !== null) {
+    if (state.selectedChordIndex === index) {
+      state.selectedChordIndex = null;
+      el.chordInspector.hidden = true;
+    } else if (state.selectedChordIndex > index) {
+      state.selectedChordIndex -= 1;
+    }
+  }
   markAnnotationsDirty(`${kind === "section" ? "Section" : "Chord"} deleted.`);
 }
 
@@ -1008,6 +1129,9 @@ function renderPianoRoll() {
   canvas.style.height = `${height}px`;
   el.pianoRollStage.style.width = `${width}px`;
   el.pianoRollStage.style.height = `${height}px`;
+  el.pianoChordStrip.style.width = `${width}px`;
+  el.pianoChordStrip.style.height = `${CHORD_STRIP_HEIGHT}px`;
+  el.pianoChordStrip.dataset.pixelsPerSecond = String(pixelsPerSecond);
   const context = canvas.getContext("2d");
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   context.clearRect(0, 0, width, height);
@@ -1073,8 +1197,9 @@ function renderPianoRoll() {
     context.strokeRect(x, y, noteWidth, PIANO_ROW_HEIGHT - 4);
   });
 
+  renderPianoChordStrip(pixelsPerSecond, duration);
   renderPianoKeys(minPitch, maxPitch, height);
-  el.pianoRollHelp.textContent = `${notes.length} detected notes · ${noteName(maxPitch)}–${noteName(minPitch)} · guide lines are visual only; no snapping or quantization.`;
+  el.pianoRollHelp.textContent = `${notes.length} detected notes · ${noteName(maxPitch)}–${noteName(minPitch)} · guide lines are visual only; no snapping or quantization. Chord strip below the notes is editable.`;
   el.pianoRollScroll.scrollLeft = Math.min(previousScrollLeft, Math.max(0, width - viewportWidth));
   el.pianoRollScroll.scrollTop = previousScrollTop;
   el.pianoKeys.style.transform = `translateY(${-el.pianoRollScroll.scrollTop}px)`;
@@ -1124,6 +1249,312 @@ function pianoGuideInterval(pixelsPerSecond) {
     return 5;
   }
   return 10;
+}
+
+function renderPianoChordStrip(pixelsPerSecond, duration) {
+  const strip = el.pianoChordStrip;
+  strip.textContent = "";
+  const chords = getChordTrack();
+  if (state.selectedChordIndex !== null && state.selectedChordIndex >= chords.length) {
+    state.selectedChordIndex = null;
+    el.chordInspector.hidden = true;
+  }
+
+  chords.forEach((chord, index) => {
+    const start = clamp(numeric(chord.start_s, 0), 0, duration);
+    const end = clamp(numeric(chord.end_s, start), start, duration);
+    const block = document.createElement("div");
+    block.className = "piano-chord";
+    block.dataset.chordIndex = String(index);
+    block.dataset.testid = `piano-chord-${index}`;
+    block.style.left = `${start * pixelsPerSecond}px`;
+    block.style.width = `${Math.max(6, (end - start) * pixelsPerSecond)}px`;
+    block.title = `${exactText(chord.label)} ${formatRange(start, end)}`;
+    if (index === state.selectedChordIndex) {
+      block.classList.add("is-selected");
+    }
+
+    const label = document.createElement("span");
+    label.className = "piano-chord-label";
+    label.textContent = exactText(chord.label);
+    const startHandle = document.createElement("span");
+    startHandle.className = "piano-chord-handle is-start";
+    const endHandle = document.createElement("span");
+    endHandle.className = "piano-chord-handle is-end";
+    block.append(startHandle, label, endHandle);
+
+    block.addEventListener("pointerdown", (event) => beginChordDrag(event, chord, block));
+    strip.appendChild(block);
+  });
+}
+
+function beginChordDrag(event, chord, block) {
+  if (event.button !== 0 || state.chordDrag) {
+    return;
+  }
+  event.preventDefault();
+  const duration = Math.max(state.duration, estimateDuration(state.result), 0.001);
+  const pixelsPerSecond = numeric(el.pianoChordStrip.dataset.pixelsPerSecond, 0);
+  if (!pixelsPerSecond) {
+    return;
+  }
+  const mode = event.target.classList?.contains("is-start")
+    ? "start"
+    : event.target.classList?.contains("is-end")
+      ? "end"
+      : "move";
+  const drag = {
+    block,
+    chord,
+    duration,
+    mode,
+    moved: false,
+    originClientX: event.clientX,
+    originEnd: numeric(chord.end_s, 0),
+    originStart: numeric(chord.start_s, 0),
+    pendingEnd: numeric(chord.end_s, 0),
+    pendingStart: numeric(chord.start_s, 0),
+    pixelsPerSecond,
+    pointerId: event.pointerId,
+  };
+  state.chordDrag = drag;
+  block.classList.add("is-dragging");
+  try {
+    block.setPointerCapture(event.pointerId);
+  } catch (_error) {
+    // Synthetic pointer events are not backed by a live pointer; dragging still works.
+  }
+  block.addEventListener("pointermove", onChordDragMove);
+  block.addEventListener("pointerup", onChordDragEnd);
+  block.addEventListener("pointercancel", onChordDragCancel);
+}
+
+function onChordDragMove(event) {
+  const drag = state.chordDrag;
+  if (!drag || event.pointerId !== drag.pointerId) {
+    return;
+  }
+  const deltaX = event.clientX - drag.originClientX;
+  if (Math.abs(deltaX) > 3) {
+    drag.moved = true;
+  }
+  const deltaTime = deltaX / drag.pixelsPerSecond;
+  const length = drag.originEnd - drag.originStart;
+  if (drag.mode === "move") {
+    drag.pendingStart = clamp(drag.originStart + deltaTime, 0, Math.max(0, drag.duration - length));
+    drag.pendingEnd = drag.pendingStart + length;
+  } else if (drag.mode === "start") {
+    drag.pendingStart = clamp(drag.originStart + deltaTime, 0, drag.originEnd - MIN_CHORD_LENGTH_S);
+    drag.pendingEnd = drag.originEnd;
+  } else {
+    drag.pendingStart = drag.originStart;
+    drag.pendingEnd = clamp(drag.originEnd + deltaTime, drag.originStart + MIN_CHORD_LENGTH_S, drag.duration);
+  }
+  drag.block.style.left = `${drag.pendingStart * drag.pixelsPerSecond}px`;
+  drag.block.style.width = `${Math.max(6, (drag.pendingEnd - drag.pendingStart) * drag.pixelsPerSecond)}px`;
+  drag.block.title = `${exactText(drag.chord.label)} ${formatRange(drag.pendingStart, drag.pendingEnd)}`;
+}
+
+function onChordDragEnd(event) {
+  const drag = state.chordDrag;
+  if (!drag || event.pointerId !== drag.pointerId) {
+    return;
+  }
+  releaseChordDrag(drag, event);
+  if (!drag.moved) {
+    selectChordByRef(drag.chord);
+    return;
+  }
+  drag.chord.start_s = roundTime(drag.pendingStart);
+  drag.chord.end_s = roundTime(drag.pendingEnd);
+  const timeline = getChordTrack();
+  timeline.sort((left, right) => left.start_s - right.start_s || left.end_s - right.end_s);
+  state.selectedChordIndex = timeline.indexOf(drag.chord);
+  markAnnotationsDirty("Chord timing updated.");
+  selectChordByRef(drag.chord);
+}
+
+function onChordDragCancel(event) {
+  const drag = state.chordDrag;
+  if (!drag || event.pointerId !== drag.pointerId) {
+    return;
+  }
+  releaseChordDrag(drag, event);
+  renderPianoRoll();
+}
+
+function releaseChordDrag(drag, event) {
+  drag.block.classList.remove("is-dragging");
+  drag.block.removeEventListener("pointermove", onChordDragMove);
+  drag.block.removeEventListener("pointerup", onChordDragEnd);
+  drag.block.removeEventListener("pointercancel", onChordDragCancel);
+  if (drag.block.hasPointerCapture?.(event.pointerId)) {
+    drag.block.releasePointerCapture(event.pointerId);
+  }
+  state.chordDrag = null;
+}
+
+function selectChordByRef(chord) {
+  const index = getChordTrack().indexOf(chord);
+  selectChord(index < 0 ? null : index);
+}
+
+function selectChord(index) {
+  const chords = getChordTrack();
+  if (index === null || index < 0 || index >= chords.length) {
+    state.selectedChordIndex = null;
+    el.chordInspector.hidden = true;
+    updateChordStripSelection();
+    return;
+  }
+  state.selectedChordIndex = index;
+  populateChordInspector(chords[index]);
+  el.chordInspector.hidden = false;
+  updateChordStripSelection();
+}
+
+function updateChordStripSelection() {
+  el.pianoChordStrip.querySelectorAll(".piano-chord").forEach((block) => {
+    block.classList.toggle("is-selected", Number(block.dataset.chordIndex) === state.selectedChordIndex);
+  });
+}
+
+function populateChordInspector(chord) {
+  const label = exactText(chord.label);
+  el.chordInspectorTitle.textContent = label || "Chord";
+  el.chordLabelInput.value = label;
+  el.chordStartInput.value = exactText(numeric(chord.start_s, 0));
+  el.chordEndInput.value = exactText(numeric(chord.end_s, 0));
+  syncChordSelectsFromLabel(label);
+}
+
+function syncChordSelectsFromLabel(label) {
+  const parsed = parseChordLabel(label);
+  el.chordRootSelect.value = parsed ? parsed.root : "";
+  el.chordQualitySelect.value = parsed ? parsed.quality : "";
+}
+
+// Parses labels like "Ebmaj", "Cm7", "F#7", "Bbø" into root + canonical quality.
+// Free-form labels ("C pentatonic + b7") intentionally fail here and stay text-only.
+function parseChordLabel(label) {
+  const text = exactText(label).trim();
+  const match = /^([A-Ga-g])([b#♭♯]?)(.*)$/.exec(text);
+  if (!match) {
+    return null;
+  }
+  const accidental = match[2] === "♭" ? "b" : match[2] === "♯" ? "#" : match[2];
+  const root = match[1].toUpperCase() + accidental;
+  if (!CHORD_ROOTS.includes(root)) {
+    return null;
+  }
+  const rawQuality = match[3].trim();
+  let quality = null;
+  if (Object.prototype.hasOwnProperty.call(CHORD_QUALITY_ALIASES, rawQuality)) {
+    quality = CHORD_QUALITY_ALIASES[rawQuality];
+  } else if (Object.prototype.hasOwnProperty.call(CHORD_QUALITY_ALIASES, rawQuality.toLowerCase())) {
+    quality = CHORD_QUALITY_ALIASES[rawQuality.toLowerCase()];
+  }
+  return quality ? { root, quality } : null;
+}
+
+function bindChordInspector() {
+  const rootOption = document.createElement("option");
+  rootOption.value = "";
+  rootOption.textContent = "—";
+  el.chordRootSelect.append(rootOption);
+  CHORD_ROOTS.forEach((root) => {
+    const option = document.createElement("option");
+    option.value = root;
+    option.textContent = root;
+    el.chordRootSelect.append(option);
+  });
+
+  const customOption = document.createElement("option");
+  customOption.value = "";
+  customOption.textContent = "custom";
+  el.chordQualitySelect.append(customOption);
+  CHORD_QUALITIES.forEach((quality) => {
+    const option = document.createElement("option");
+    option.value = quality.value;
+    option.textContent = quality.text;
+    el.chordQualitySelect.append(option);
+  });
+
+  const applySelects = () => {
+    if (el.chordRootSelect.value && el.chordQualitySelect.value) {
+      el.chordLabelInput.value = `${el.chordRootSelect.value}${el.chordQualitySelect.value}`;
+    }
+  };
+  el.chordRootSelect.addEventListener("change", applySelects);
+  el.chordQualitySelect.addEventListener("change", applySelects);
+  el.chordLabelInput.addEventListener("input", () => syncChordSelectsFromLabel(el.chordLabelInput.value));
+
+  el.chordInspector.addEventListener("submit", (event) => {
+    event.preventDefault();
+    applyChordInspector();
+  });
+  el.chordDeleteButton.addEventListener("click", () => {
+    if (state.selectedChordIndex === null) {
+      return;
+    }
+    const index = state.selectedChordIndex;
+    selectChord(null);
+    deleteTimelineItem("chord", index);
+  });
+
+  el.pianoChordStrip.addEventListener("dblclick", (event) => {
+    if (!state.result || event.target !== el.pianoChordStrip) {
+      return;
+    }
+    const pixelsPerSecond = numeric(el.pianoChordStrip.dataset.pixelsPerSecond, 0);
+    if (!pixelsPerSecond) {
+      return;
+    }
+    const rect = el.pianoChordStrip.getBoundingClientRect();
+    addChordAt((event.clientX - rect.left) / pixelsPerSecond);
+  });
+}
+
+function applyChordInspector() {
+  const chords = getChordTrack();
+  const chord = state.selectedChordIndex === null ? null : chords[state.selectedChordIndex];
+  if (!chord) {
+    return;
+  }
+  const label = el.chordLabelInput.value.trim();
+  const start = Number(el.chordStartInput.value);
+  const end = Number(el.chordEndInput.value);
+  if (!label) {
+    setAnnotationStatus("Chord labels cannot be empty.", "error");
+    return;
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
+    setAnnotationStatus("Start and end must be valid, with end later than start.", "error");
+    return;
+  }
+  chord.label = label;
+  chord.start_s = roundTime(start);
+  chord.end_s = roundTime(end);
+  chords.sort((left, right) => left.start_s - right.start_s || left.end_s - right.end_s);
+  state.selectedChordIndex = chords.indexOf(chord);
+  markAnnotationsDirty(`Chord updated to ${label}.`);
+  selectChordByRef(chord);
+}
+
+function addChordAt(time) {
+  if (!state.result) {
+    return;
+  }
+  const timeline = getChordTrack();
+  const duration = Math.max(state.duration, estimateDuration(state.result), 2);
+  const start = clamp(time, 0, Math.max(0, duration - MIN_CHORD_LENGTH_S));
+  const end = Math.min(duration, Math.max(start + MIN_CHORD_LENGTH_S, start + 2));
+  const chord = { start_s: roundTime(start), end_s: roundTime(end), label: "Chord" };
+  timeline.push(chord);
+  timeline.sort((left, right) => left.start_s - right.start_s || left.end_s - right.end_s);
+  state.selectedChordIndex = timeline.indexOf(chord);
+  markAnnotationsDirty(`Chord added at ${formatTime(start)}.`);
+  selectChordByRef(chord);
 }
 
 function noteName(pitch) {
@@ -1566,7 +1997,10 @@ function exposeDebugSurface() {
     getResult: () => state.result,
     getSelectedSection: () =>
       state.selectedSectionIndex === null ? null : getSections()[state.selectedSectionIndex],
+    getSelectedChordIndex: () => state.selectedChordIndex,
     getSelectedSectionIndex: () => state.selectedSectionIndex,
+    parseChordLabel,
+    selectChord,
     getStatus: () => ({
       detail: el.statusDetail.textContent,
       state: el.statusPanel.dataset.state,

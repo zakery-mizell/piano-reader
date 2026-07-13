@@ -37,8 +37,15 @@ fi
 
 # 4. Transcription model weights (one-time network download if missing). This
 #    pre-warms the checkpoint cache so analysis never fetches while serving.
+#    The piano baseline downloads automatically; the Mirelo/MuScriptor default
+#    requires a one-time gated download, so its absence must not block launch.
 echo "[setup] ensuring transcription model weights are cached (one-time network if missing) ..."
-"$PYTHON_BIN" -m backend.pipeline.transcribe
+"$PYTHON_BIN" -m backend.pipeline.transcribe piano_transcription_inference
+if ! "$PYTHON_BIN" -m backend.pipeline.transcribe muscriptor-large; then
+  echo "[setup] Mirelo/MuScriptor Large weights are not downloaded yet. To get them, run:"
+  echo "        $PYTHON_BIN -m backend.pipeline.muscriptor_setup large"
+  echo "        The app still runs; the piano baseline engine remains selectable."
+fi
 
 # 5. Serve the FastAPI app + static UI.
 echo "[run] piano-reader is starting on http://127.0.0.1:8000"

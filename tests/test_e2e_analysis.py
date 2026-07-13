@@ -60,7 +60,11 @@ def e2e_results(tmp_path_factory: pytest.TempPathFactory) -> dict[tuple[str, str
     for entry in _manifest()["fixtures"]:
         for kind, path_key in (("clean", "clean_audio_path"), ("degraded", "degraded_audio_path")):
             started = time.monotonic()
-            result = analyze_audio(FIXTURE_ROOT / entry[path_key])
+            # The manifest accuracy/latency floors are contract-calibrated against the
+            # fixed piano_transcription_inference baseline (see the benchmark section of
+            # README.md), so this harness pins that engine instead of tracking the
+            # app-level default engine.
+            result = analyze_audio(FIXTURE_ROOT / entry[path_key], engine="piano_transcription_inference")
             elapsed_s = time.monotonic() - started
             output_path = out_dir / kind / f"{entry['id']}.json"
             output_path.parent.mkdir(parents=True, exist_ok=True)

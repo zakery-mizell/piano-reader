@@ -17,7 +17,7 @@ import soundfile as sf
 
 from backend.pipeline.decode import DecodedAudio, PipelineError
 
-DEFAULT_ENGINE = "piano_transcription_inference"
+DEFAULT_ENGINE = "muscriptor-large"
 MUSCRIPTOR_VARIANTS = ("small", "medium", "large")
 MUSCRIPTOR_CACHE_ROOT = Path(__file__).resolve().parents[2] / ".model-cache"
 BASIC_PITCH_ONNX_MODEL = (
@@ -326,16 +326,16 @@ def transcription_engine_catalog() -> list[dict]:
     large_path = muscriptor_weights_path("large")
     return [
         {
-            "id": "piano_transcription_inference",
-            "label": "Piano model (current default)",
-            "available": True,
-            "description": "Fast, piano-specific baseline already validated on this project.",
-        },
-        {
             "id": "muscriptor-large",
-            "label": "Mirelo / MuScriptor Large (experimental)",
+            "label": "Mirelo / MuScriptor Large (default)",
             "available": large_path.is_file() and large_path.stat().st_size >= 100_000_000,
             "description": "1.4B open multi-instrument model, conditioned here for acoustic piano.",
+        },
+        {
+            "id": "piano_transcription_inference",
+            "label": "Piano model (fast baseline)",
+            "available": True,
+            "description": "Fast, piano-specific baseline; use when Mirelo weights are not downloaded.",
         },
     ]
 
@@ -368,4 +368,8 @@ def prewarm(engine: str = DEFAULT_ENGINE) -> None:
 if __name__ == "__main__":  # pragma: no cover - setup helper for run.sh
     import sys
 
-    prewarm(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_ENGINE)
+    try:
+        prewarm(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_ENGINE)
+    except TranscriptionError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(1)

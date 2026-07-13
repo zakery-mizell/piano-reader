@@ -59,10 +59,10 @@
         <div class="engine-control">
           <label for="engineSelect">Transcription model</label>
           <select id="engineSelect" data-testid="engine-select">
-            <option value="piano_transcription_inference" selected>Piano model (current default)</option>
-            <option value="muscriptor-large" disabled>Mirelo / MuScriptor Large (download required)</option>
+            <option value="muscriptor-large" selected>Mirelo / MuScriptor Large (default)</option>
+            <option value="piano_transcription_inference">Piano model (fast baseline)</option>
           </select>
-          <p id="engineHelp">The default remains selected until the Mirelo model proves better on your music.</p>
+          <p id="engineHelp">Mirelo is the default transcription model for new uploads.</p>
         </div>
 
         <section class="saved-library" aria-labelledby="savedLibraryTitle" data-testid="saved-library">
@@ -162,8 +162,38 @@
                   <canvas id="pianoRollCanvas" aria-label="Read-only piano roll of detected notes"></canvas>
                   <div class="piano-roll-playhead" id="pianoRollPlayhead" aria-hidden="true"></div>
                 </div>
+                <div
+                  class="piano-chord-strip"
+                  id="pianoChordStrip"
+                  data-testid="piano-chord-strip"
+                  aria-label="Editable chord track under the piano roll"
+                ></div>
               </div>
             </div>
+            <form class="chord-inspector" id="chordInspector" data-testid="chord-inspector" hidden>
+              <span class="chord-inspector-title" id="chordInspectorTitle">Chord</span>
+              <label class="editor-field">Root
+                <select id="chordRootSelect" data-testid="chord-root-select"></select>
+              </label>
+              <label class="editor-field">Quality
+                <select id="chordQualitySelect" data-testid="chord-quality-select"></select>
+              </label>
+              <label class="editor-field chord-label-field">Label (free text)
+                <input id="chordLabelInput" type="text" data-testid="chord-label-input" required>
+              </label>
+              <label class="editor-field">Start
+                <input id="chordStartInput" type="number" step="0.01" min="0" required>
+              </label>
+              <label class="editor-field">End
+                <input id="chordEndInput" type="number" step="0.01" min="0.01" required>
+              </label>
+              <button class="editor-apply" type="submit" title="Apply chord changes" aria-label="Apply chord changes">✓</button>
+              <button class="editor-delete" id="chordDeleteButton" type="button" title="Delete chord" aria-label="Delete chord">×</button>
+            </form>
+            <p class="chord-inspector-hint" id="chordInspectorHint">
+              Click a chord below the roll to edit it. Drag its body to move, drag an edge to resize,
+              double-click empty strip space to add a chord. Exotic labels (e.g. “C pentatonic + b7”) go in the label box.
+            </p>
           </section>
 
           <div class="no-piano-state" id="noPianoState" data-testid="no-piano-state" hidden>

@@ -254,7 +254,7 @@ def test_api_engine_catalog_and_explicit_selection(tmp_path: Path, monkeypatch: 
         async with _client() as client:
             catalog = await client.get("/api/transcription-engines")
             assert catalog.status_code == 200
-            assert catalog.json()["default"] == "piano_transcription_inference"
+            assert catalog.json()["default"] == "muscriptor-large"
 
             upload = await _post_audio(client, audio, engine="muscriptor-large")
             assert upload["engine"] == "muscriptor-large"

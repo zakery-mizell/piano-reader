@@ -705,6 +705,123 @@ p {
   cursor: crosshair;
 }
 
+.piano-chord-strip {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  height: 34px;
+  border-top: 1px solid #59625e;
+  background: #14100c;
+}
+
+.piano-chord {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(238, 176, 78, 0.55);
+  border-radius: 4px;
+  background: rgba(238, 176, 78, 0.16);
+  color: var(--accent-strong);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.piano-chord:hover {
+  background: rgba(238, 176, 78, 0.28);
+}
+
+.piano-chord.is-selected {
+  border-color: var(--accent-strong);
+  background: rgba(238, 176, 78, 0.34);
+  box-shadow: 0 0 0 2px rgba(238, 176, 78, 0.3);
+  z-index: 1;
+}
+
+.piano-chord.is-dragging {
+  cursor: grabbing;
+  opacity: 0.9;
+  z-index: 2;
+}
+
+.piano-chord-label {
+  overflow: hidden;
+  padding: 0 8px;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.piano-chord-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+}
+
+.piano-chord-handle.is-start {
+  left: 0;
+}
+
+.piano-chord-handle.is-end {
+  right: 0;
+}
+
+.piano-chord-handle:hover {
+  background: rgba(240, 198, 108, 0.45);
+}
+
+.chord-inspector {
+  display: grid;
+  grid-template-columns: auto minmax(84px, auto) minmax(96px, auto) minmax(150px, 1fr) minmax(78px, auto) minmax(78px, auto) auto auto;
+  gap: 8px;
+  align-items: end;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #171a19;
+}
+
+.chord-inspector-title {
+  align-self: center;
+  max-width: 120px;
+  overflow: hidden;
+  color: var(--accent-strong);
+  font-weight: 740;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chord-inspector select {
+  min-width: 0;
+  width: 100%;
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #111412;
+  color: var(--text);
+}
+
+.chord-inspector-hint {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
 .piano-roll-playhead {
   position: absolute;
   inset: 0 auto 0 0;
@@ -1063,6 +1180,15 @@ p {
 
   .engine-control {
     grid-template-columns: 1fr;
+  }
+
+  .chord-inspector {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .chord-inspector-title {
+    grid-column: 1 / -1;
+    max-width: none;
   }
 }
 

@@ -14,12 +14,12 @@ entirely on your machine; nothing leaves localhost at runtime.
 - **fluid-synth** — only needed to render the test fixtures, not to run the app
   (`brew install fluid-synth`).
 
-The default transcription engine is `piano_transcription_inference` on CPU
-because it scored best on the degraded fixture manifest after tuning
-compensation. The Basic Pitch ONNX adapter remains available behind
-`--engine basic-pitch`. Mirelo/Kyutai's open MuScriptor Large model is available
-as an opt-in comparison engine after its one-time gated weight download; it does
-not replace the proven default.
+The default transcription engine is `muscriptor-large` (Mirelo/Kyutai's open
+MuScriptor Large model), chosen after it proved out in day-to-day listening on
+real recordings. It requires a one-time gated weight download
+(`backend/.venv/bin/python -m backend.pipeline.muscriptor_setup large`). The
+`piano_transcription_inference` engine remains available as the fast, low-memory
+baseline, and the Basic Pitch ONNX adapter behind `--engine basic-pitch`.
 
 ## Quick start
 
@@ -140,8 +140,9 @@ The same command with `--engine piano_transcription_inference` is the fixed
 baseline. On the representative six-case run, MuScriptor Large scored **0.885**
 mean pitch-exact onset F1 versus **0.892** for the default. It improved two
 degraded cases but regressed several clean cases, used about **11.0 GB** peak RAM
-versus **1.9 GB**, and ran at **0.81×** audio duration versus **0.30×**. That is
-why it remains an editable per-upload choice rather than the default.
+versus **1.9 GB**, and ran at **0.81×** audio duration versus **0.30×**. Despite
+the near-tied fixture score, it is now the default based on stronger results on
+the user's real recordings; the engine remains an editable per-upload choice.
 The complete per-case record and reproduction commands are in
 **`docs/mirelo-evaluation.md`**.
 
