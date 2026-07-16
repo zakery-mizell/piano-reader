@@ -129,6 +129,8 @@ const state = {
   requestToken: 0,
   result: null,
   selectedPill: null,
+  multiSelection: null,
+  pillClipboard: null,
   pillDrag: null,
   snapTimes: [],
   displayedPitches: [],
@@ -509,9 +511,32 @@ function bindWorkspaceControls() {
       deleteAnnotation(state.selectedAnnotationIndex);
       return;
     }
-    if (state.selectedPill) {
+    if (state.selectedPill || state.multiSelection) {
       event.preventDefault();
-      deletePill(state.selectedPill.kind, state.selectedPill.index);
+      deleteSelectedPills();
+    }
+  });
+  window.addEventListener("keydown", (event) => {
+    if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) {
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (key !== "c" && key !== "v") {
+      return;
+    }
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    // Text fields keep native copy/paste, and copying selected page text stays native.
+    if (target?.closest("input, textarea, [contenteditable]")) {
+      return;
+    }
+    if (key === "c" && !window.getSelection()?.toString()) {
+      if (copySelectedPills()) {
+        event.preventDefault();
+      }
+    } else if (key === "v") {
+      if (pasteClipboardPills()) {
+        event.preventDefault();
+      }
     }
   });
 }
@@ -1365,6 +1390,12 @@ function renderPillStrip(kind, pixelsPerSecond, duration, width) {
     state.selectedPill = null;
     el.chordInspector.hidden = true;
   }
+  if (state.multiSelection?.kind === kind) {
+    state.multiSelection.indices = state.multiSelection.indices.filter((index) => index < items.length);
+    if (!state.multiSelection.indices.length) {
+      state.multiSelection = null;
+    }
+  }
 
   items.forEach((item, index) => {
     const start = clamp(numeric(item.start_s, 0), 0, duration);
@@ -1382,7 +1413,8 @@ function renderPillStrip(kind, pixelsPerSecond, duration, width) {
       block.style.setProperty("--pill-border", color.border);
       block.style.setProperty("--pill-text", color.text);
     }
-    if (state.selectedPill?.kind === kind && state.selectedPill.index === index) {
+    const inMulti = state.multiSelection?.kind === kind && state.multiSelection.indices.includes(index);
+    if (inMulti || (state.selectedPill?.kind === kind && state.selectedPill.index === index)) {
       block.classList.add("is-selected");
     }
 
@@ -1426,6 +1458,7 @@ function beginPillDrag(event, kind, item, block) {
     kind,
     mode,
     moved: false,
+    shiftKey: Boolean(event.shiftKey),
     originClientX: event.clientX,
     originEnd: numeric(item.end_s, 0),
     originStart: numeric(item.start_s, 0),
@@ -1523,7 +1556,12 @@ function onPillDragEnd(event) {
   }
   releasePillDrag(drag, event);
   if (!drag.moved) {
-    selectPillByRef(drag.kind, drag.item);
+    const index = timelineForKind(drag.kind).indexOf(drag.item);
+    if (drag.shiftKey && index >= 0) {
+      extendPillSelection(drag.kind, index);
+    } else {
+      selectPillByRef(drag.kind, drag.item);
+    }
     return;
   }
   drag.item.start_s = roundTime(drag.pendingStart);
@@ -1564,14 +1602,110 @@ function selectPillByRef(kind, item) {
 function selectPill(pill) {
   if (!pill || !timelineForKind(pill.kind)[pill.index]) {
     state.selectedPill = null;
+    state.multiSelection = null;
     el.chordInspector.hidden = true;
     updatePillSelection();
     return;
   }
   state.selectedPill = pill;
+  state.multiSelection = { kind: pill.kind, indices: [pill.index] };
   populateInspector(pill.kind, timelineForKind(pill.kind)[pill.index]);
   el.chordInspector.hidden = false;
   renderPianoRoll();
+}
+
+// Shift-click: select the whole range between the primary pill and the clicked one
+// (same row only). The inspector keeps editing the primary pill.
+function extendPillSelection(kind, index) {
+  const primary = state.selectedPill;
+  if (!primary || primary.kind !== kind) {
+    selectPill({ kind, index });
+    return;
+  }
+  const low = Math.min(primary.index, index);
+  const high = Math.max(primary.index, index);
+  const indices = [];
+  for (let i = low; i <= high; i += 1) {
+    indices.push(i);
+  }
+  state.multiSelection = { kind, indices };
+  renderPianoRoll();
+}
+
+function selectedPillIndices() {
+  if (state.multiSelection?.indices?.length) {
+    return { kind: state.multiSelection.kind, indices: [...state.multiSelection.indices].sort((a, b) => a - b) };
+  }
+  if (state.selectedPill) {
+    return { kind: state.selectedPill.kind, indices: [state.selectedPill.index] };
+  }
+  return null;
+}
+
+function deleteSelectedPills() {
+  const selection = selectedPillIndices();
+  if (!selection) {
+    return;
+  }
+  const timeline = timelineForKind(selection.kind);
+  const removable = selection.indices.filter((index) => timeline[index]);
+  if (!removable.length) {
+    return;
+  }
+  for (const index of [...removable].sort((a, b) => b - a)) {
+    timeline.splice(index, 1);
+  }
+  state.selectedPill = null;
+  state.multiSelection = null;
+  el.chordInspector.hidden = true;
+  const noun = PILL_TRACKS[selection.kind].noun.toLowerCase();
+  markAnnotationsDirty(removable.length === 1 ? `${PILL_TRACKS[selection.kind].noun} deleted.` : `${removable.length} ${noun}s deleted.`);
+}
+
+function copySelectedPills() {
+  const selection = selectedPillIndices();
+  if (!selection) {
+    return false;
+  }
+  const timeline = timelineForKind(selection.kind);
+  const items = selection.indices
+    .map((index) => timeline[index])
+    .filter(Boolean)
+    .map((item) => JSON.parse(JSON.stringify(item)))
+    .sort((left, right) => left.start_s - right.start_s);
+  if (!items.length) {
+    return false;
+  }
+  state.pillClipboard = { kind: selection.kind, items };
+  const noun = PILL_TRACKS[selection.kind].noun.toLowerCase();
+  setAnnotationStatus(items.length === 1 ? `Copied 1 ${noun}.` : `Copied ${items.length} ${noun}s.`);
+  return true;
+}
+
+function pasteClipboardPills() {
+  const clipboard = state.pillClipboard;
+  if (!clipboard || !state.result) {
+    return false;
+  }
+  const timeline = timelineForKind(clipboard.kind);
+  const anchor = roundTime(currentTime());
+  const offset = anchor - clipboard.items[0].start_s;
+  const pasted = clipboard.items.map((item) => ({
+    ...JSON.parse(JSON.stringify(item)),
+    start_s: roundTime(item.start_s + offset),
+    end_s: roundTime(item.end_s + offset),
+  }));
+  timeline.push(...pasted);
+  sortTimeline(timeline);
+  state.selectedPill = { kind: clipboard.kind, index: timeline.indexOf(pasted[0]) };
+  state.multiSelection = { kind: clipboard.kind, indices: pasted.map((item) => timeline.indexOf(item)) };
+  const noun = PILL_TRACKS[clipboard.kind].noun.toLowerCase();
+  markAnnotationsDirty(
+    pasted.length === 1
+      ? `Pasted 1 ${noun} at ${formatTime(anchor)}.`
+      : `Pasted ${pasted.length} ${noun}s at ${formatTime(anchor)}.`,
+  );
+  return true;
 }
 
 function updatePillSelection() {
