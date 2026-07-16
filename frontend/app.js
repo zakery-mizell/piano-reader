@@ -190,6 +190,8 @@ const el = {
   pianoKeys: document.querySelector("#pianoKeys"),
   pianoRollCanvas: document.querySelector("#pianoRollCanvas"),
   pianoRollHighlight: document.querySelector("#pianoRollHighlight"),
+  dragGuideStart: document.querySelector("#dragGuideStart"),
+  dragGuideEnd: document.querySelector("#dragGuideEnd"),
   pianoRollHelp: document.querySelector("#pianoRollHelp"),
   pianoRollPlayhead: document.querySelector("#pianoRollPlayhead"),
   pianoRollScroll: document.querySelector("#pianoRollScroll"),
@@ -1312,14 +1314,45 @@ function beginPillDrag(event, kind, item, block) {
   };
   state.pillDrag = drag;
   block.classList.add("is-dragging");
+  showDragGuides(kind, drag.pendingStart, drag.pendingEnd, pixelsPerSecond);
   try {
     block.setPointerCapture(event.pointerId);
   } catch (_error) {
     // Synthetic pointer events are not backed by a live pointer; dragging still works.
   }
-  block.addEventListener("pointermove", onPillDragMove);
-  block.addEventListener("pointerup", onPillDragEnd);
-  block.addEventListener("pointercancel", onPillDragCancel);
+  // Listeners live on window, not the pill: the drag must end even if the pointer is
+  // released off-element, capture failed, or the pill node was replaced mid-drag.
+  window.addEventListener("pointermove", onPillDragMove);
+  window.addEventListener("pointerup", onPillDragEnd);
+  window.addEventListener("pointercancel", onPillDragCancel);
+}
+
+// Temporary boundary lines through the note area while a pill is dragged, so its
+// edges can be placed against the notes; they disappear on release.
+const DRAG_GUIDE_COLORS = {
+  melody: "rgba(46, 166, 146, 0.9)",
+  chord: "rgba(238, 176, 78, 0.9)",
+  scale: "rgba(198, 121, 186, 0.9)",
+  section: "rgba(226, 234, 230, 0.85)",
+};
+
+function showDragGuides(kind, startS, endS, pixelsPerSecond) {
+  const color = DRAG_GUIDE_COLORS[kind] || DRAG_GUIDE_COLORS.section;
+  for (const guide of [el.dragGuideStart, el.dragGuideEnd]) {
+    guide.style.setProperty("--guide-color", color);
+    guide.hidden = false;
+  }
+  updateDragGuides(startS, endS, pixelsPerSecond);
+}
+
+function updateDragGuides(startS, endS, pixelsPerSecond) {
+  el.dragGuideStart.style.left = `${startS * pixelsPerSecond}px`;
+  el.dragGuideEnd.style.left = `${endS * pixelsPerSecond}px`;
+}
+
+function hideDragGuides() {
+  el.dragGuideStart.hidden = true;
+  el.dragGuideEnd.hidden = true;
 }
 
 function onPillDragMove(event) {
@@ -1358,6 +1391,7 @@ function onPillDragMove(event) {
   drag.block.style.left = `${drag.pendingStart * drag.pixelsPerSecond}px`;
   drag.block.style.width = `${Math.max(6, (drag.pendingEnd - drag.pendingStart) * drag.pixelsPerSecond)}px`;
   drag.block.title = `${exactText(drag.item.label)} ${formatRange(drag.pendingStart, drag.pendingEnd)}`;
+  updateDragGuides(drag.pendingStart, drag.pendingEnd, drag.pixelsPerSecond);
 }
 
 function onPillDragEnd(event) {
@@ -1389,10 +1423,11 @@ function onPillDragCancel(event) {
 }
 
 function releasePillDrag(drag, event) {
+  hideDragGuides();
   drag.block.classList.remove("is-dragging");
-  drag.block.removeEventListener("pointermove", onPillDragMove);
-  drag.block.removeEventListener("pointerup", onPillDragEnd);
-  drag.block.removeEventListener("pointercancel", onPillDragCancel);
+  window.removeEventListener("pointermove", onPillDragMove);
+  window.removeEventListener("pointerup", onPillDragEnd);
+  window.removeEventListener("pointercancel", onPillDragCancel);
   if (drag.block.hasPointerCapture?.(event.pointerId)) {
     drag.block.releasePointerCapture(event.pointerId);
   }

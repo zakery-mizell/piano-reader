@@ -1157,3 +1157,13 @@ p {
 .button-cluster .small-button:last-child {
   border-right: 0;
 }
+
+.drag-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 0;
+  border-left: 1.5px dashed var(--guide-color, rgba(226, 234, 230, 0.85));
+  pointer-events: none;
+}
