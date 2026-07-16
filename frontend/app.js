@@ -124,6 +124,7 @@ const state = {
   rollGeometry: null,
   playheadFrame: null,
   playheadLoopActive: false,
+  syncWatchdog: null,
   annotateMode: false,
   annotationDraft: null,
   annotationDrag: null,
@@ -1976,6 +1977,22 @@ function loadWaveform(audioUrl) {
   waveSurfer.on("timeupdate", syncPlaybackUi);
   waveSurfer.on("seeking", syncPlaybackUi);
   waveSurfer.on("interaction", syncPlaybackUi);
+  waveSurfer.on("click", syncPlaybackUi);
+  // While the waveform cursor is being dragged the seek has not landed yet; follow
+  // the drag position live so the roll playhead and highlights move with the cursor.
+  waveSurfer.on("drag", (relativeX) => {
+    const duration = state.waveSurfer?.getDuration() || state.duration;
+    if (duration) {
+      updatePlaybackPosition(clamp(relativeX, 0, 1) * duration);
+    }
+  });
+  waveSurfer.on("dragend", () => window.setTimeout(syncPlaybackUi, 0));
+  // Watchdog: whatever path moved the audio clock, the roll follows within 250 ms.
+  state.syncWatchdog = window.setInterval(() => {
+    if (state.waveSurfer && Math.abs(state.waveSurfer.getCurrentTime() - state.playheadTime) > 0.05) {
+      syncPlaybackUi();
+    }
+  }, 250);
   waveSurfer.on("play", () => {
     syncPlaybackUi();
     startPlayheadLoop();
@@ -2038,6 +2055,10 @@ function showError(title, detail) {
 
 function resetWaveform() {
   stopPlayheadLoop();
+  if (state.syncWatchdog) {
+    window.clearInterval(state.syncWatchdog);
+    state.syncWatchdog = null;
+  }
   if (state.waveSurfer) {
     state.waveSurfer.destroy();
     state.waveSurfer = null;
