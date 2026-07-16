@@ -67,39 +67,55 @@ the same Thrill-Is-Gone harmonic family as piece 1, treated freely.
 
 ## 3. Recording 560 (`b05b Recording_560.wav`)
 
-**Not a blues — a through-formed sectional piece** over a two-sharp modal pool
-(**A dorian / B minor / G major** ambiguity; the engine settles on A dorian).
-Texture-novelty analysis segments it exactly where the ear does:
+**Revised after the player's corrections** (the first reading called this
+through-composed; the corrected form is a tune with choruses).
 
-    A       0.0–18.5    theme: Bm–G–Em–Am–D7 rotation, mid register
-    B      18.5–35.5    high answer (register jumps ~an octave), E-minor color
-    B′     35.5–52.5    development of B over ii–V-ish shapes (Am7–D7)
-    A′     52.5–62.5    shortened return (Bm–Gmaj7)
-    vamp   62.5–81.5    static Em pedal, 16+ seconds — tension by repetition
-    C      81.5–96.5    CLIMAX: chromatic-mediant planing D / Bb / Eb major,
-                        densest playing in the piece (boxed on the roll)
-    outro  96.5–117     A material dissolves; borrowed Gm shadow; no cadence
+**Form.** Head (0–26) · Chorus 1 (27.9–61.3) · Chorus 2 (63.1–95.9) · Ending
+(97.6–117), with a **D7 → C6 turnaround as connective tissue between every
+section** — it belongs to none of them. The two choruses are almost exactly
+equal (33.4 s and 32.9 s): the form is steady at the chorus level while the
+bar level breathes freely.
 
-**What's going on.** The piece lives in one diatonic pool for four sections, holds
-its breath on an Em pedal, and then breaks the pool spectacularly: **parallel major
-chords a third apart (D → Bb → Eb)** — chromatic-mediant planing, the classic
-impressionist/film-score gesture — precisely at the density peak. The full stop at
-25 s (boxed) is a structural breath, not a false start: the phrase restarts in the
-same material. The ending dissolves rather than resolves — register sinks, note
-rate halves, and the last sonority leaves the dorian color hanging.
+**Harmony.** One repeating cycle in the G-major (one-sharp) pool:
 
-**Influences heard:** Debussy/Ravel planing (section C); folk-modal piano
-minimalism in the A material (Einaudi-adjacent, but with far more harmonic risk);
-post-rock build-and-release architecture (pedal vamp → climax → dissolve).
+    (D7 C6) | Em … | G Am | D … | C D6 | G …
 
-**Cross-check.** An independent LLM analysis from the MIDI alone (see
-`docs/prompts/midi-section-analysis.md`) converged on the same macro reading —
-an A A′ B arc, the climax at ~84 s, the recurring bass ostinato, and a dissolving
-non-tonic ending — while merging the finer boundaries. The two methods disagree
-only on how to name the modal anchor inside the shared two-sharp pool
-(E aeolian vs. A dorian), which is genuinely ambiguous in this music.
+— vi to V to I with folk/pastoral plagal color, home unambiguously G (every
+cycle and the piece itself land on G major). Over that steady cycle the
+right hand runs a program of deliberate superimpositions, one experiment per
+chorus, all marked in the corrected scale track:
 
----
+- **Bb lydian dominant** over the head's close (19–26 s) — a tritone-flavored
+  shadow over the G pool, released by a full-stop breath.
+- **F minor pentatonic + maj7 over the long D** (38–42 s) — D7alt colors
+  (b9/#9/#11/b13), then the marked moment "**transforming the Eb to E**":
+  resolving the b9 upward inside the line, altered tension brightening into
+  lydian-dominant light. Then C major pentatonic over D (mixolydian/sus).
+- **D–E–A–B** tetratonic cell over the stretched Em (72–79 s).
+- **D–Eb–A–Bb** (two tritone pairs a semitone apart, an octatonic subset) over
+  the long D (82–89 s) — the climax, where the earlier planing/impressionist
+  hearing lives. The density peak of the piece.
+- C major pentatonic release, then the **ending dissolves on G** — no cadence,
+  register sinking, note rate halving.
+
+**What the piece is.** Not folk minimalism: a **pastoral modal-jazz tune** —
+a diatonic, almost hymn-like cycle used as a fixed canvas for progressively
+outside improvisation, ECM-school (Jarrett's country/gospel vamps, Ralph
+Towner) with modern-jazz side-slipping in the superimpositions. The
+impressionist moment is real but is one event (the octatonic planing at the
+climax), not the piece's language.
+
+**Detection post-mortem.** Texture novelty found real seams (the breath, the
+chorus 2 entry at ~62.5, the ending at ~96.5) but read phrase-level events as
+sections and missed the chorus repeat — because the harmony repeats while the
+surface (different superimposition each chorus) does not, chroma
+self-similarity underestimated the period. The initial chord grid was right in
+the diatonic mainstream (Em/Am/D/G spans) and systematically wrong at exactly
+the interesting places: sub-2-second turnaround chords merged into phantom
+Bm7s, and the superimposition passages were named by their composite pitch
+content (Dm7/Ddim/Bdim) rather than the underlying harmony plus an outside
+line. Roughly: roots/function ~two-thirds right, and the errors cluster where
+the music is most personal.
 
 ## Method note
 
