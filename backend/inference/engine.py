@@ -101,7 +101,7 @@ def _confidence(sections: list[dict], no_piano: bool) -> float:
     return round(min(1.0, max(0.0, sum(scores) / len(scores) / 3.0)), 3)
 
 
-def analyze_notes(notes: Iterable[RawNote], *, analysis_id: str = "symbolic") -> dict:
+def analyze_notes(notes: Iterable[RawNote], *, analysis_id: str = "symbolic", hints: dict | None = None) -> dict:
     normalized_notes = normalize_notes(notes)
     sections = detect_sections(normalized_notes)
     section_payloads: list[dict] = []
@@ -137,7 +137,7 @@ def analyze_notes(notes: Iterable[RawNote], *, analysis_id: str = "symbolic") ->
         )
 
     section_payloads = [_apply_blues_override(section, normalized_notes) for section in section_payloads]
-    form_payload = analyze_form(normalized_notes, section_payloads)
+    form_payload = analyze_form(normalized_notes, section_payloads, hints)
     # A detected chorus grid yields bar-accurate chords for real tempos; the fixed
     # 2-second grid remains the default so fixture-calibrated behavior is unchanged.
     chord_track_full = form_payload.get("chord_track_override") or detect_chords(normalized_notes, merge_repeats=True)
@@ -169,4 +169,5 @@ def analyze_notes(notes: Iterable[RawNote], *, analysis_id: str = "symbolic") ->
         "sections": section_payloads,
         "confidence": _confidence(section_payloads, no_piano),
         "no_piano": no_piano,
+        "analysis_hints": hints or None,
     }

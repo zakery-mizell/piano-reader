@@ -38,6 +38,7 @@ def _schema_result(symbolic: dict, *, tuning_offset_cents: float, transcription_
         "chord_track": symbolic.get("chord_track", []),
         "melody_track": symbolic.get("melody_track", []),
         "scale_track": symbolic.get("scale_track", []),
+        "analysis_hints": symbolic.get("analysis_hints"),
         "roll_annotations": symbolic.get("roll_annotations", []),
         "confidence": symbolic.get("confidence", 0.0),
         "no_piano": symbolic.get("no_piano", False),
@@ -49,6 +50,7 @@ def analyze_audio(
     *,
     engine: str = DEFAULT_ENGINE,
     compensate: bool = True,
+    hints: dict | None = None,
 ) -> dict:
     """Run decode -> tuning -> transcription -> symbolic inference."""
 
@@ -63,7 +65,7 @@ def analyze_audio(
     transcriber = get_transcriber(engine)
     raw_notes = transcriber.transcribe(transcription_audio)
     notes = prepare_notes_for_inference(raw_notes, audio_duration_s=decoded.duration_s)
-    symbolic = analyze_notes(notes, analysis_id=path.stem)
+    symbolic = analyze_notes(notes, analysis_id=path.stem, hints=hints)
     return _schema_result(
         symbolic,
         tuning_offset_cents=tuning_offset_cents,

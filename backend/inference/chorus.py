@@ -166,25 +166,131 @@ def _grid_agreement(bars: list[dict | None], bars_per_chorus: int) -> tuple[floa
     return agreements / comparisons, first_last_agreements / first_last_comparisons, cycles
 
 
+# A player's per-bar voicings vary (maj one chorus, maj7 or 6 the next) while the
+# chord CLASS stays put. The consensus reports the class: major/minor families reduce
+# to the plain triad; dominant sevenths and diminished colors are functional and kept.
+QUALITY_FAMILY: dict[str, str] = {
+    "maj": "maj",
+    "maj7": "maj",
+    "6": "maj",
+    "min": "min",
+    "m7": "min",
+    "m6": "min",
+    "7": "7",
+    "dim": "dim",
+    "aug": "aug",
+    "m7b5": "m7b5",
+}
+
+
 def _consensus_slots(bars: list[dict | None], bars_per_chorus: int, cycles: int) -> list[dict | None]:
     consensus: list[dict | None] = []
     for slot in range(bars_per_chorus):
-        votes: dict[tuple[int, str], float] = {}
+        root_votes: dict[int, float] = {}
         for cycle in range(cycles):
             chord = bars[cycle * bars_per_chorus + slot]
             if chord is None:
                 continue
-            key = (chord["root_pc"], chord["quality"])
-            votes[key] = votes.get(key, 0.0) + 1.0 + max(0.0, chord["score"])
-        if not votes:
+            weight = 1.0 + max(0.0, chord["score"])
+            root_votes[chord["root_pc"]] = root_votes.get(chord["root_pc"], 0.0) + weight
+        if not root_votes:
             consensus.append(None)
             continue
-        root_pc, quality = max(votes, key=lambda key: votes[key])
-        consensus.append({"root_pc": root_pc, "quality": quality, "label": chord_label(root_pc, quality)})
+        root_pc = max(root_votes, key=lambda key: root_votes[key])
+        family_votes: dict[str, float] = {}
+        for cycle in range(cycles):
+            chord = bars[cycle * bars_per_chorus + slot]
+            if chord is None or chord["root_pc"] != root_pc:
+                continue
+            family = QUALITY_FAMILY.get(chord["quality"], chord["quality"])
+            family_votes[family] = family_votes.get(family, 0.0) + 1.0 + max(0.0, chord["score"])
+        consensus.append({"root_pc": root_pc, "family_votes": family_votes})
+
+    # Adjacent slots with the same root are one held chord musically, so their quality
+    # is decided by the pooled vote across the whole run (a single odd voicing in one
+    # bar of one chorus cannot rename the chord).
+    index = 0
+    while index < len(consensus):
+        slot = consensus[index]
+        if slot is None:
+            index += 1
+            continue
+        run_end = index
+        while run_end + 1 < len(consensus) and consensus[run_end + 1] is not None and consensus[run_end + 1]["root_pc"] == slot["root_pc"]:
+            run_end += 1
+        pooled: dict[str, float] = {}
+        for run_index in range(index, run_end + 1):
+            for family, weight in consensus[run_index]["family_votes"].items():
+                pooled[family] = pooled.get(family, 0.0) + weight
+        quality = max(pooled, key=lambda key: pooled[key])
+        for run_index in range(index, run_end + 1):
+            root_pc = consensus[run_index]["root_pc"]
+            consensus[run_index] = {"root_pc": root_pc, "quality": quality, "label": chord_label(root_pc, quality)}
+        index = run_end + 1
     return consensus
 
 
-def detect_chorus(notes: Iterable[RawNote]) -> dict | None:
+def _apply_progression_hint(consensus: list[dict | None], hints: dict | None, bars_per_chorus: int) -> list[dict | None]:
+    """Replace the consensus with a user-declared progression at its best rotation.
+
+    The rotation with the highest root agreement against the detected consensus
+    aligns the declared bar 1 to the grid; if even the best rotation agrees poorly,
+    the hint is ignored (it likely describes a different tune).
+    """
+
+    progression = (hints or {}).get("progression")
+    tonic_pc = (hints or {}).get("tonic_pc")
+    if not progression or tonic_pc is None or len(progression) != bars_per_chorus:
+        return consensus
+    best_rotation = None
+    best_agreement = -1.0
+    for rotation in range(bars_per_chorus):
+        agreements = comparisons = 0
+        for slot in range(bars_per_chorus):
+            detected = consensus[slot]
+            if detected is None:
+                continue
+            expected_root = (tonic_pc + progression[(slot + rotation) % bars_per_chorus]["degree"]) % 12
+            comparisons += 1
+            agreements += 1 if detected["root_pc"] == expected_root else 0
+        agreement = agreements / comparisons if comparisons else 0.0
+        if agreement > best_agreement:
+            best_agreement = agreement
+            best_rotation = rotation
+    if best_rotation is None or best_agreement < HINT_MIN_AGREEMENT:
+        return consensus
+    hinted: list[dict | None] = []
+    for slot in range(bars_per_chorus):
+        template = progression[(slot + best_rotation) % bars_per_chorus]
+        root_pc = (tonic_pc + template["degree"]) % 12
+        hinted.append({"root_pc": root_pc, "quality": template["quality"], "label": chord_label(root_pc, template["quality"])})
+    return hinted
+
+
+def _nearest_onset(onsets: list[float], time: float, tolerance_s: float) -> float:
+    """Snap a grid time to the closest note onset within tolerance (else keep it)."""
+
+    if not onsets:
+        return time
+    low, high = 0, len(onsets) - 1
+    while low < high:
+        mid = (low + high) // 2
+        if onsets[mid] < time:
+            low = mid + 1
+        else:
+            high = mid
+    best = onsets[low]
+    if low > 0 and abs(onsets[low - 1] - time) < abs(best - time):
+        best = onsets[low - 1]
+    return best if abs(best - time) <= tolerance_s else time
+
+
+# A hinted progression replaces the consensus only when it actually matches the
+# detected roots at some rotation; below this it is more likely the wrong tune.
+HINT_MIN_AGREEMENT = 0.5
+
+
+def detect_chorus(notes: Iterable[RawNote], hints: dict | None = None) -> dict | None:
     """Detect a repeating chorus and its bar grid; None when no period is trustworthy."""
 
     normalized = normalize_notes(notes)
@@ -195,8 +301,10 @@ def detect_chorus(notes: Iterable[RawNote]) -> dict | None:
     end_s = period["end_s"]
     period_s = period["period_s"]
 
+    hinted_bars = (hints or {}).get("bars_per_chorus")
+    bar_count_candidates = (hinted_bars,) if hinted_bars else BAR_COUNT_CANDIDATES
     candidates: list[dict] = []
-    for bars_per_chorus in BAR_COUNT_CANDIDATES:
+    for bars_per_chorus in bar_count_candidates:
         bar_s = period_s / bars_per_chorus
         best_for_count: dict | None = None
         for step in range(0, PHASE_STEPS + 1):
@@ -237,43 +345,66 @@ def detect_chorus(notes: Iterable[RawNote]) -> dict | None:
     cycles = best["cycles"]
     bars_per_chorus = best["bars_per_chorus"]
     consensus = _consensus_slots(best["bars"], bars_per_chorus, cycles)
+    consensus = _apply_progression_hint(consensus, hints, bars_per_chorus)
+    onsets = sorted(note.onset_s for note in normalized)
+    first_onset = onsets[0] if onsets else start_s
+    last_offset = max(note.offset_s for note in normalized) if normalized else end_s
+    snap_tolerance = best["bar_s"] * 0.4
+    corrected = sum(
+        1
+        for index, chord in enumerate(best["bars"][: cycles * bars_per_chorus])
+        if consensus[index % bars_per_chorus] is not None
+        and (chord is None or chord["root_pc"] != consensus[index % bars_per_chorus]["root_pc"])
+    )
+
+    # Consensus label per bar (pattern completion), merged into segments, boundaries
+    # snapped to real note onsets: rigid grid in, played phrasing out.
     chord_track: list[dict] = []
-    corrected = 0
-    for index, chord in enumerate(best["bars"][: cycles * bars_per_chorus]):
+    for index in range(cycles * bars_per_chorus):
         slot = index % bars_per_chorus
-        expected = consensus[slot]
+        resolved = consensus[slot]
+        if resolved is None:
+            continue
         bar_start = best["grid_start_s"] + index * best["bar_s"]
         bar_end = min(end_s, bar_start + best["bar_s"])
-        if expected is None and chord is None:
+        # Merge repeated bars within a chorus, but never across the chorus boundary:
+        # the form's final tonic and the next chorus's opening tonic are two events.
+        if (
+            slot != 0
+            and chord_track
+            and chord_track[-1]["root_pc"] == resolved["root_pc"]
+            and chord_track[-1]["quality"] == resolved["quality"]
+        ):
+            chord_track[-1]["end_s"] = round(bar_end, 4)
             continue
-        # Pattern completion: a bar whose detection disagrees with the cross-chorus
-        # consensus is more likely a transcription miss than an intentional change.
-        if chord is None or (expected is not None and chord["root_pc"] != expected["root_pc"]):
-            corrected += 1
-            resolved = expected
-        else:
-            resolved = chord
         chord_track.append(
             {
                 "start_s": round(bar_start, 4),
                 "end_s": round(bar_end, 4),
                 "root_pc": resolved["root_pc"],
                 "quality": resolved["quality"],
-                "label": resolved.get("label") or chord_label(resolved["root_pc"], resolved["quality"]),
-                "score": round(float(chord["score"]), 6) if chord is not None and "score" in chord else 0.0,
+                "label": resolved["label"],
+                "score": 0.0,
             }
         )
+    for left, right in zip(chord_track, chord_track[1:], strict=False):
+        snapped = round(_nearest_onset(onsets, right["start_s"], snap_tolerance), 4)
+        left["end_s"] = snapped
+        right["start_s"] = snapped
+    if chord_track:
+        # The first segment absorbs the pickup and the last rings out to the final note.
+        chord_track[0]["start_s"] = round(min(chord_track[0]["start_s"], first_onset), 4)
+        chord_track[-1]["end_s"] = round(max(chord_track[-1]["end_s"], last_offset), 4)
 
-    choruses = [
-        {
-            "start_s": round(best["grid_start_s"] + cycle * bars_per_chorus * best["bar_s"], 4),
-            "end_s": round(
-                min(end_s, best["grid_start_s"] + (cycle + 1) * bars_per_chorus * best["bar_s"]), 4
-            ),
-            "label": f"Chorus {cycle + 1}",
-        }
-        for cycle in range(cycles)
-    ]
+    choruses = []
+    for cycle in range(cycles):
+        grid_start = best["grid_start_s"] + cycle * bars_per_chorus * best["bar_s"]
+        grid_end = best["grid_start_s"] + (cycle + 1) * bars_per_chorus * best["bar_s"]
+        start = first_onset if cycle == 0 else round(_nearest_onset(onsets, grid_start, snap_tolerance), 4)
+        end = last_offset if cycle == cycles - 1 else round(_nearest_onset(onsets, grid_end, snap_tolerance), 4)
+        if choruses:
+            choruses[-1]["end_s"] = start
+        choruses.append({"start_s": round(start, 4), "end_s": round(min(end, last_offset), 4), "label": f"Chorus {cycle + 1}"})
 
     return {
         "period_s": period_s,

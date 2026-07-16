@@ -47,6 +47,14 @@ downloads complete, subsequent launches and every analysis are fully offline.
 - **Transcription model:** choose the current piano-specific model or the
   experimental **Mirelo / MuScriptor Large** model before uploading. Each saved
   analysis records and displays which transcriber produced its notes.
+- **Hints (optional):** condition an upload with what you already know — free text
+  like `12-bar blues in E minor: i bVI bVI bVI bVI i biii biii bVII IV IV i`
+  (key, bar count, and roman-numeral progression are parsed; lowercase = minor),
+  and/or pick a previously corrected analysis as a **Template** so its key, bar
+  count, and per-bar progression guide the new one. Hints constrain the chorus
+  grid and chord labels; a declared progression is applied only when it actually
+  matches the detected roots, and all boundaries still come from the audio. The
+  hints used are stored in the result as `analysis_hints`.
 - **Piano roll:** every detected note is drawn by pitch and real recorded time.
   There is no grid: nothing is snapped, quantized, or forced onto a meter. Section
   colors and boundaries remain visible behind the notes, and the horizontal scale is

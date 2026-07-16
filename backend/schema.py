@@ -99,6 +99,10 @@ ANALYSIS_RESULT_SCHEMA: dict = {
                 },
             },
         },
+        "analysis_hints": {
+            "type": ["object", "null"],
+            "description": "Priors supplied with the upload (key, bar count, progression).",
+        },
         "confidence": {"type": "number", "minimum": 0, "maximum": 1},
         "no_piano": {"type": "boolean"},
         "annotation_metadata": {

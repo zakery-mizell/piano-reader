@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend.analyze import analyze_audio as run_analysis
+from backend.inference.hints import hints_from_reference, merge_hints, parse_hint_text
 from backend.pipeline.decode import SUPPORTED_EXTENSIONS, PipelineError, decode_audio
 from backend.pipeline.transcribe import (
     DEFAULT_ENGINE,
@@ -51,6 +52,8 @@ class AnalysisJob:
     error: str | None = None
     created_at: float = 0.0
     updated_at: float = 0.0
+    hints_text: str | None = None
+    reference_analysis_id: str | None = None
 
 
 app = FastAPI(title="piano-reader", version="0.1.0")
@@ -201,6 +204,22 @@ def _validate_uploaded_audio(path: Path) -> None:
     decode_audio(path)
 
 
+def _resolve_hints(job: AnalysisJob) -> dict | None:
+    """Merge free-text hints with a reference analysis; text wins on conflict."""
+
+    text_hints = parse_hint_text(job.hints_text or "")
+    reference_hints: dict = {}
+    if job.reference_analysis_id and _valid_analysis_id(job.reference_analysis_id):
+        reference = _get_job(job.reference_analysis_id)
+        if reference is not None and reference.result_path.is_file():
+            try:
+                reference_hints = hints_from_reference(json.loads(reference.result_path.read_text()))
+            except (OSError, ValueError):
+                reference_hints = {}
+    merged = merge_hints(text_hints, reference_hints)
+    return merged or None
+
+
 def _run_analysis_job(analysis_id: str) -> None:
     job = _get_job(analysis_id)
     if job is None:
@@ -208,7 +227,7 @@ def _run_analysis_job(analysis_id: str) -> None:
 
     _set_job_status(analysis_id, status="processing", progress=0.2)
     try:
-        result = run_analysis(job.upload_path, engine=job.engine)
+        result = run_analysis(job.upload_path, engine=job.engine, hints=_resolve_hints(job))
         _write_result_atomic(job.result_path, result)
     except PipelineError as exc:
         _set_job_status(analysis_id, status="failed", progress=1.0, error=str(exc))
@@ -392,6 +411,8 @@ def list_transcription_engines() -> JSONResponse:
 async def create_analysis(
     file: UploadFile = File(...),
     engine: str = Form(DEFAULT_ENGINE),
+    hints: str = Form(""),
+    reference_analysis_id: str = Form(""),
 ) -> JSONResponse:
     try:
         selected_engine = canonical_engine_name(engine)
@@ -441,6 +462,8 @@ async def create_analysis(
         engine=selected_engine,
         created_at=timestamp,
         updated_at=timestamp,
+        hints_text=hints.strip()[:2000] or None,
+        reference_analysis_id=reference_analysis_id.strip() or None,
     )
     with _jobs_lock:
         _jobs[analysis_id] = job

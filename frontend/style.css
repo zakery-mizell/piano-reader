@@ -1139,3 +1139,43 @@ p {
   box-shadow: 0 0 8px rgba(238, 176, 78, 0.55), inset 0 0 0 1px rgba(255, 246, 220, 0.5);
   filter: brightness(1.45);
 }
+
+.hints-control {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(150px, 220px);
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #171a19;
+}
+
+.hints-control label {
+  font-size: 0.84rem;
+  font-weight: 720;
+}
+
+.hints-optional {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 640;
+  text-transform: uppercase;
+}
+
+.hints-control input,
+.hints-control select {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #181c1a;
+  color: var(--text);
+}
+
+@media (max-width: 860px) {
+  .hints-control {
+    grid-template-columns: 1fr;
+  }
+}

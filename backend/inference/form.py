@@ -203,7 +203,7 @@ def _overall_key(sections: list[dict], blues: dict | None) -> str | None:
     return max(durations, key=lambda key: (durations[key], -first_seen[key]))
 
 
-def analyze_form(notes: Iterable[RawNote], sections: list[dict]) -> dict:
+def analyze_form(notes: Iterable[RawNote], sections: list[dict], hints: dict | None = None) -> dict:
     normalized = normalize_notes(notes)
     false_start = detect_false_start(normalized)
     main_notes = (
@@ -225,7 +225,7 @@ def analyze_form(notes: Iterable[RawNote], sections: list[dict]) -> dict:
         form = blues
         form_sections = _blues_choruses(blues)
     else:
-        chorus = detect_chorus(main_notes)
+        chorus = detect_chorus(main_notes, hints)
         if chorus is not None:
             form = {
                 "label": f"repeating {chorus['bars_per_chorus']}-bar form",

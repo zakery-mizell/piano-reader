@@ -33,6 +33,9 @@ Required top-level fields:
 - `roll_annotations`: user-drawn labeled boxes over the piano roll,
   `{start_s, end_s, low_pitch, high_pitch, label}` — e.g. marking a left-hand vamp or a
   repeated line. Engines emit an empty array.
+- `analysis_hints`: optional priors supplied with the upload (tonic, mode, bars per
+  chorus, roman-numeral progression, original hint text) — recorded for
+  transparency about what conditioned the analysis.
 - `confidence`: 0..1 aggregate analysis confidence.
 - `no_piano`: boolean, true when the note event surface is too sparse to analyze.
 - `annotation_metadata`: optional object added by the browser's **Save JSON** action.

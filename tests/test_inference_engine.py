@@ -200,14 +200,13 @@ def test_false_start_chorus_grid_and_bar_chords() -> None:
     labels = [section["label"] for section in result["form_sections"]]
     assert labels == ["False start", "Chorus 1", "Chorus 2", "Chorus 3"]
 
-    assert len(result["chord_track"]) == 36
-    chorus_labels = [chord["label"] for chord in result["chord_track"][:12]]
-    assert chorus_labels == [
-        "Em", "Cmaj", "Cmaj", "Cmaj", "Cmaj", "Em", "Gm", "Gm", "Dmaj", "Amaj", "Amaj", "Em",
-    ]
-    # Every chorus repeats the same root cycle.
-    roots = [chord["label"] for chord in result["chord_track"]]
-    assert roots[12:24] == roots[:12] == roots[24:36]
+    # Repeated bars merge into segments within a chorus (never across the boundary):
+    # [Em, Cmaj x4, Em, Gm x2, Dmaj, Amaj x2, Em] -> 7 segments per chorus.
+    assert len(result["chord_track"]) == 21
+    chorus_labels = [chord["label"] for chord in result["chord_track"][:7]]
+    assert chorus_labels == ["Em", "Cmaj", "Em", "Gm", "Dmaj", "Amaj", "Em"]
+    labels = [chord["label"] for chord in result["chord_track"]]
+    assert labels[7:14] == labels[:7] == labels[14:21]
 
     assert isinstance(result["scale_track"], list)
     assert all(track["end_s"] > track["start_s"] for track in result["scale_track"])
@@ -245,3 +244,47 @@ def test_novelty_sections_split_contrasting_textures() -> None:
     boundaries = novelty_boundaries(notes)
     assert boundaries, "expected at least one texture boundary"
     assert any(abs(b - 30.0) <= 3.0 for b in boundaries), boundaries
+
+
+def test_hint_parsing_and_progression_conditioning() -> None:
+    from backend.inference.hints import hints_from_reference, parse_hint_text
+
+    hints = parse_hint_text(
+        "12-bar blues in E minor: Imin-bVImaj-bVImaj-bVImaj bVImaj-Imin-bIIImin-bIIImin bVIImaj-IVmaj-IVmaj-Imin"
+    )
+    assert hints["tonic_pc"] == 4
+    assert hints["mode"] == "minor"
+    assert hints["bars_per_chorus"] == 12
+    assert [slot["degree"] for slot in hints["progression"]] == [0, 8, 8, 8, 8, 0, 3, 3, 10, 5, 5, 0]
+    assert hints["progression"][0]["quality"] == "min"
+    assert hints["progression"][1]["quality"] == "maj"
+
+    # A hinted progression steers the chorus labels: declare slot 9 (bVII) as a
+    # dominant seventh and the conditioned analysis reports D7 there.
+    hinted = dict(hints)
+    hinted["progression"] = [dict(slot) for slot in hints["progression"]]
+    hinted["progression"][8]["quality"] = "7"
+    result = analyze_notes(_chorus_test_notes(), analysis_id="hinted", hints=hinted)
+    labels = [chord["label"] for chord in result["chord_track"][:7]]
+    assert labels == ["Em", "Cmaj", "Em", "Gm", "D7", "Amaj", "Em"]
+    assert result["analysis_hints"]["bars_per_chorus"] == 12
+
+    # Reference conditioning recovers the same priors from a corrected analysis.
+    reference = {
+        "overall_key": "E minor (dorian color)",
+        "form": "12-bar blues (modified)",
+        "form_sections": [{"label": "Chorus 1", "start_s": 0.0, "end_s": 18.0}],
+        "chord_track": [
+            {"label": "Em", "start_s": 0.0, "end_s": 1.5},
+            {"label": "Cmaj", "start_s": 1.5, "end_s": 7.5},
+            {"label": "Em", "start_s": 7.5, "end_s": 9.0},
+            {"label": "Gm", "start_s": 9.0, "end_s": 12.0},
+            {"label": "Dmaj", "start_s": 12.0, "end_s": 13.5},
+            {"label": "Amaj", "start_s": 13.5, "end_s": 16.5},
+            {"label": "Em", "start_s": 16.5, "end_s": 18.0},
+        ],
+    }
+    recovered = hints_from_reference(reference)
+    assert recovered["tonic_pc"] == 4
+    assert recovered["bars_per_chorus"] == 12
+    assert [slot["degree"] for slot in recovered["progression"]] == [0, 8, 8, 8, 8, 0, 3, 3, 10, 5, 5, 0]

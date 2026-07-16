@@ -69,6 +69,21 @@
           <p id="engineHelp">Mirelo is the default transcription model for new uploads.</p>
         </div>
 
+        <div class="hints-control" data-testid="hints-control">
+          <label for="hintsInput">Hints <span class="hints-optional">optional</span></label>
+          <input
+            id="hintsInput"
+            type="text"
+            data-testid="hints-input"
+            maxlength="2000"
+            placeholder="e.g. 12-bar blues in E minor: i bVI bVI bVI bVI i biii biii bVII IV IV i"
+          >
+          <label for="referenceSelect" class="hints-reference-label">Template</label>
+          <select id="referenceSelect" data-testid="reference-select">
+            <option value="" selected>None</option>
+          </select>
+        </div>
+
         <section class="saved-library" aria-labelledby="savedLibraryTitle" data-testid="saved-library">
           <div class="saved-library-header">
             <div>

@@ -187,6 +187,8 @@ const el = {
   dropZone: document.querySelector("#dropZone"),
   engineHelp: document.querySelector("#engineHelp"),
   engineSelect: document.querySelector("#engineSelect"),
+  hintsInput: document.querySelector("#hintsInput"),
+  referenceSelect: document.querySelector("#referenceSelect"),
   fileInput: document.querySelector("#fileInput"),
   formInput: document.querySelector("#formInput"),
   noPianoState: document.querySelector("#noPianoState"),
@@ -618,6 +620,12 @@ async function startUpload(file) {
   const formData = new FormData();
   formData.append("file", file, file.name);
   formData.append("engine", el.engineSelect.value);
+  if (el.hintsInput.value.trim()) {
+    formData.append("hints", el.hintsInput.value.trim());
+  }
+  if (el.referenceSelect.value) {
+    formData.append("reference_analysis_id", el.referenceSelect.value);
+  }
 
   try {
     const upload = await requestJson("/api/analyses", {
@@ -696,6 +704,22 @@ async function loadSavedAnalyses() {
 }
 
 function renderSavedAnalyses(analyses) {
+  const previousReference = el.referenceSelect.value;
+  el.referenceSelect.replaceChildren();
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "None";
+  el.referenceSelect.append(none);
+  analyses.slice(0, 50).forEach((analysis) => {
+    const option = document.createElement("option");
+    option.value = exactText(analysis.analysis_id);
+    option.textContent = analysis.original_filename || exactText(analysis.analysis_id).slice(0, 8);
+    el.referenceSelect.append(option);
+  });
+  el.referenceSelect.value = [...el.referenceSelect.options].some((option) => option.value === previousReference)
+    ? previousReference
+    : "";
+
   el.savedAnalysisList.textContent = "";
   if (!analyses.length) {
     el.savedAnalysisList.innerHTML = '<p class="saved-library-empty">No saved analyses yet.</p>';
