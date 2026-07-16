@@ -122,6 +122,9 @@ const state = {
   snapTimes: [],
   displayedPitches: [],
   rollGeometry: null,
+  pixelsPerSecond: 24,
+  pinchBasePps: null,
+  zoomRenderFrame: null,
   playheadFrame: null,
   playheadLoopActive: false,
   syncWatchdog: null,
@@ -360,6 +363,37 @@ function bindWorkspaceControls() {
   el.pianoRollScroll.addEventListener("scroll", () => {
     el.pianoKeys.style.transform = `translateY(${-el.pianoRollScroll.scrollTop}px)`;
   });
+  // Pinch-to-zoom the timeline. Chromium/Firefox deliver trackpad pinches as wheel
+  // events with ctrlKey set; Safari uses gesture events with a scale factor. Both
+  // anchor the zoom on the pointer so the music under the fingers stays put.
+  el.pianoRollScroll.addEventListener(
+    "wheel",
+    (event) => {
+      if (!event.ctrlKey || !state.rollGeometry) {
+        return;
+      }
+      event.preventDefault();
+      // Scale from the effective (displayed) zoom so a pinch always bites, even when
+      // the internal value sits below the fit floor.
+      zoomTimeline(state.rollGeometry.pixelsPerSecond * Math.exp(-event.deltaY * 0.012), event.clientX);
+    },
+    { passive: false },
+  );
+  el.pianoRollScroll.addEventListener("gesturestart", (event) => {
+    event.preventDefault();
+    state.pinchBasePps = state.rollGeometry?.pixelsPerSecond ?? state.pixelsPerSecond;
+  });
+  el.pianoRollScroll.addEventListener("gesturechange", (event) => {
+    if (state.pinchBasePps === null || !state.rollGeometry) {
+      return;
+    }
+    event.preventDefault();
+    zoomTimeline(state.pinchBasePps * event.scale, event.clientX);
+  });
+  el.pianoRollScroll.addEventListener("gestureend", (event) => {
+    event.preventDefault();
+    state.pinchBasePps = null;
+  });
   el.pianoRollCanvas.addEventListener("click", (event) => {
     const geometry = state.rollGeometry;
     if (!geometry || state.annotateMode) {
@@ -374,6 +408,11 @@ function bindWorkspaceControls() {
   });
   el.pianoRollCanvas.addEventListener("pointerdown", beginAnnotationDraw);
   window.addEventListener("resize", debounce(renderPianoRoll, 120));
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      renderPianoRoll();
+    }
+  });
   window.addEventListener("keydown", (event) => {
     if (event.key !== "Delete" && event.key !== "Backspace" && event.key !== "Escape") {
       return;
@@ -405,6 +444,26 @@ function setAnnotateMode(active) {
   el.annotateToggle.classList.toggle("is-active", active);
   el.annotateToggle.setAttribute("aria-pressed", active ? "true" : "false");
   el.pianoRollCanvas.style.cursor = active ? "cell" : "";
+}
+
+// Zoom the roll to targetPps, keeping the time under clientX stationary. Renders are
+// coalesced to one per animation frame so a fast pinch stream stays smooth.
+function zoomTimeline(targetPps, clientX) {
+  const scroll = el.pianoRollScroll;
+  const geometry = state.rollGeometry;
+  const rect = scroll.getBoundingClientRect();
+  const cursorX = clamp(clientX - rect.left, 0, rect.width);
+  const anchorTime = (scroll.scrollLeft + cursorX) / geometry.pixelsPerSecond;
+  state.pixelsPerSecond = clamp(targetPps, 2, 300);
+  if (state.zoomRenderFrame !== null) {
+    return;
+  }
+  state.zoomRenderFrame = window.setTimeout(() => {
+    state.zoomRenderFrame = null;
+    renderPianoRoll();
+    const fresh = state.rollGeometry;
+    scroll.scrollLeft = clamp(anchorTime * fresh.pixelsPerSecond - cursorX, 0, Math.max(0, fresh.width - scroll.clientWidth));
+  }, 16);
 }
 
 function setUploadCollapsed(collapsed) {
@@ -1010,9 +1069,15 @@ function renderPianoRoll() {
   const notes = getArray(state.result.notes);
   const compact = el.compactToggle.checked;
   const duration = Math.max(state.duration, estimateDuration(state.result), 0.001);
+  // A hidden or zero-sized window measures a degenerate viewport; keep the last good
+  // geometry instead of rendering into it, and re-render on visibilitychange.
+  if (!el.pianoRollScroll.clientWidth && state.rollGeometry) {
+    return;
+  }
   const viewportWidth = Math.max(el.pianoRollScroll.clientWidth, 480);
-  // Fixed musical scale; the roll scrolls horizontally.
-  const width = Math.max(viewportWidth, Math.ceil(duration * 24));
+  // Pinch-zoomable scale; the fit width is the natural floor, scrolling covers the
+  // rest. The cap keeps the canvas backing store under browser size limits.
+  const width = Math.min(Math.max(viewportWidth, Math.ceil(duration * state.pixelsPerSecond)), 16000);
   const pixelsPerSecond = width / duration;
   // Top-to-bottom list of displayed pitches. Compact keeps only pitches that actually
   // sound; full mode shows the padded contiguous range.
