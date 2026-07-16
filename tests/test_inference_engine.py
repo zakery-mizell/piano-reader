@@ -227,3 +227,21 @@ def test_false_start_requires_real_gap_and_short_fragment() -> None:
     assert found is not None
     assert found["end_s"] == pytest.approx(0.9, abs=0.01)
     assert found["restart_s"] == pytest.approx(3.0, abs=0.01)
+
+
+def test_novelty_sections_split_contrasting_textures() -> None:
+    from backend.inference.novelty import novelty_boundaries
+
+    # 30 s of dense low material, then 30 s of sparse high material: one clear
+    # texture boundary near t=30.
+    notes = []
+    t = 0.0
+    while t < 30.0:
+        notes.extend(_note(p, t, t + 0.4) for p in (36, 43, 48, 52))
+        t += 0.5
+    while t < 60.0:
+        notes.append(_note(79 + int(t) % 5, t, t + 1.2))
+        t += 1.5
+    boundaries = novelty_boundaries(notes)
+    assert boundaries, "expected at least one texture boundary"
+    assert any(abs(b - 30.0) <= 3.0 for b in boundaries), boundaries

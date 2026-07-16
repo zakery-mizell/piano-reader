@@ -67,7 +67,11 @@ downloads complete, subsequent launches and every analysis are fully offline.
   chroma self-similarity, fits an 8/12/16-bar grid to it by cross-chorus agreement
   and harmonic purity, labels every bar's chord with cross-chorus pattern completion,
   and emits a windowed scale track that prefers pentatonic labels when the pentatonic
-  collection covers the melody.
+  collection covers the melody. Through-formed pieces with no repeating chorus fall
+  back to texture-novelty sections (symbolic Foote novelty over chroma, register,
+  density, and dynamics). A reusable LLM prompt for MIDI-only section analysis lives
+  in `docs/prompts/midi-section-analysis.md`, and worked analyses of the sample
+  recordings in `docs/musical-analyses.md`.
 - **Saved analyses:** completed analyses automatically appear in the local **Saved
   analyses** library with their audio, notes, and corrections, including after the app
   restarts. Each row has a **×** button that permanently deletes the analysis and its

@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from .chords import HARMONIC_WINDOW_S, detect_chords
 from .chorus import detect_chorus
 from .events import RawNote, normalize_notes
+from .novelty import novelty_sections
 from .theory import pc_name
 
 # A false start is a brief opening gesture that is abandoned before the take restarts:
@@ -255,7 +256,11 @@ def analyze_form(notes: Iterable[RawNote], sections: list[dict]) -> dict:
                 form_sections = _cycle_choruses(chord_track, cycle["period"])
             else:
                 form = {"label": "unknown form", "kind": "unknown"}
-                form_sections = _section_fallback(sections)
+                # No repeating structure: fall back to texture-novelty sections, which
+                # segment through-formed pieces the way a listener does (register,
+                # density, and pitch-content shifts), before the key-window fallback.
+                texture_sections = novelty_sections(main_notes)
+                form_sections = texture_sections if len(texture_sections) >= 2 else _section_fallback(sections)
 
     if false_start is not None:
         form_sections = [
