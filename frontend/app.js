@@ -122,6 +122,9 @@ const state = {
   snapTimes: [],
   displayedPitches: [],
   rollGeometry: null,
+  undoStack: [],
+  lastSnapshot: null,
+  suppressUndoCapture: false,
   pixelsPerSecond: 24,
   pinchBasePps: null,
   zoomRenderFrame: null,
@@ -224,7 +227,51 @@ const el = {
   chordQualitySelect: document.querySelector("#chordQualitySelect"),
   chordLabelInput: document.querySelector("#chordLabelInput"),
   chordDeleteButton: document.querySelector("#chordDeleteButton"),
+  undoButton: document.querySelector("#undoButton"),
 };
+
+// Everything the user can edit, captured for undo.
+const UNDO_FIELDS = ["chord_track", "melody_track", "scale_track", "form_sections", "roll_annotations", "overall_key", "form"];
+const UNDO_STACK_LIMIT = 50;
+
+function editSnapshot() {
+  if (!state.result) {
+    return null;
+  }
+  const snapshot = {};
+  for (const field of UNDO_FIELDS) {
+    snapshot[field] = JSON.parse(JSON.stringify(state.result[field] ?? null));
+  }
+  return snapshot;
+}
+
+function resetUndoHistory() {
+  state.undoStack = [];
+  state.lastSnapshot = editSnapshot();
+  updateUndoButton();
+}
+
+function updateUndoButton() {
+  el.undoButton.disabled = state.undoStack.length === 0;
+}
+
+function undoLastEdit() {
+  if (!state.undoStack.length || !state.result) {
+    return;
+  }
+  const previous = state.undoStack.pop();
+  state.suppressUndoCapture = true;
+  for (const field of UNDO_FIELDS) {
+    state.result[field] = JSON.parse(JSON.stringify(previous[field]));
+  }
+  state.selectedPill = null;
+  state.selectedAnnotationIndex = null;
+  el.chordInspector.hidden = true;
+  renderSummary(state.result);
+  markAnnotationsDirty("Undid last edit.");
+  state.suppressUndoCapture = false;
+  updateUndoButton();
+}
 
 function init() {
   bindUploadControls();
@@ -351,6 +398,18 @@ function bindWorkspaceControls() {
   });
 
   el.exportAnalysisButton.addEventListener("click", exportAnalysisJson);
+  el.undoButton.addEventListener("click", undoLastEdit);
+  window.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      // Text fields keep the browser's own undo.
+      if (target?.closest("input, textarea, [contenteditable]")) {
+        return;
+      }
+      event.preventDefault();
+      undoLastEdit();
+    }
+  });
   el.saveCorrectionsButton.addEventListener("click", saveCorrectionsToLibrary);
   el.refreshSavedButton.addEventListener("click", loadSavedAnalyses);
   el.addMelodyButton.addEventListener("click", () => addPillAt("melody", currentTime()));
@@ -736,6 +795,7 @@ function renderResult(result, job) {
   setAnnotateMode(false);
   el.chordInspector.hidden = true;
   captureDetectedTimelines();
+  resetUndoHistory();
   window.history.replaceState({}, "", `?analysis=${state.analysisId}`);
 
   if (job.original_filename) {
@@ -769,6 +829,7 @@ function renderImportedResult(result, filename) {
   setAnnotateMode(false);
   el.chordInspector.hidden = true;
   captureDetectedTimelines();
+  resetUndoHistory();
 
   el.selectedFileName.textContent = filename;
   el.results.hidden = false;
@@ -932,6 +993,16 @@ function addPillAt(kind, time) {
 }
 
 function markAnnotationsDirty(message) {
+  // Every edit funnels through here, so the undo history cannot miss one: push the
+  // state as it was before this edit, then remember the new state for next time.
+  if (!state.suppressUndoCapture && state.lastSnapshot) {
+    state.undoStack.push(state.lastSnapshot);
+    if (state.undoStack.length > UNDO_STACK_LIMIT) {
+      state.undoStack.shift();
+    }
+  }
+  state.lastSnapshot = editSnapshot();
+  updateUndoButton();
   state.dirty = true;
   state.duration = estimateDuration(state.result);
   setAnnotationStatus(`${message} Save changes or export JSON to keep this correction.`, "dirty");
@@ -1199,6 +1270,7 @@ function renderPianoKeys(pitches, compact, height) {
   pitches.forEach((pitch, rowIndex) => {
     const key = document.createElement("span");
     key.className = "piano-key";
+    key.dataset.pitch = String(pitch);
     if (BLACK_PITCH_CLASSES.has(pitch % 12)) {
       key.classList.add("is-black");
     }
@@ -1908,7 +1980,8 @@ function positionPianoPlayhead(time) {
   el.pianoRollPlayhead.style.left = `${clamp(time * geometry.pixelsPerSecond, 0, geometry.width)}px`;
 }
 
-// Softly light up every note sounding at `time` on the overlay canvas.
+// Light up everything sounding at `time`: note halos on the overlay canvas, the
+// piano keys being pressed, and the chord pill currently under the playhead.
 function paintActiveNotes(time) {
   const geometry = state.rollGeometry;
   const canvas = el.pianoRollHighlight;
@@ -1918,13 +1991,16 @@ function paintActiveNotes(time) {
   const context = canvas.getContext("2d");
   context.setTransform(geometry.ratio, 0, 0, geometry.ratio, 0, 0);
   context.clearRect(0, 0, geometry.width, geometry.height);
+  const activePitches = new Set();
   for (const note of getArray(state.result.notes)) {
     const onset = numeric(note.onset_s, 0);
     const offset = numeric(note.offset_s, onset);
     if (onset > time || offset < time) {
       continue;
     }
-    const rowIndex = geometry.rowIndexByPitch.get(Math.round(numeric(note.pitch, 60)));
+    const pitch = Math.round(numeric(note.pitch, 60));
+    activePitches.add(pitch);
+    const rowIndex = geometry.rowIndexByPitch.get(pitch);
     if (rowIndex === undefined) {
       continue;
     }
@@ -1937,6 +2013,23 @@ function paintActiveNotes(time) {
     context.lineWidth = 1.2;
     context.strokeRect(x + 0.6, y + 0.6, noteWidth - 1.2, PIANO_ROW_HEIGHT - 5.2);
   }
+  animatePressedKeys(activePitches);
+  highlightActiveChord(time);
+}
+
+function animatePressedKeys(activePitches) {
+  el.pianoKeys.querySelectorAll(".piano-key").forEach((key) => {
+    key.classList.toggle("is-pressed", activePitches.has(Number(key.dataset.pitch)));
+  });
+}
+
+function highlightActiveChord(time) {
+  const chords = getChordTrack();
+  el.pianoChordStrip.querySelectorAll(".pill").forEach((block) => {
+    const chord = chords[Number(block.dataset.pillIndex)];
+    const active = chord && numeric(chord.start_s, 0) <= time && time < numeric(chord.end_s, 0);
+    block.classList.toggle("is-playing", Boolean(active));
+  });
 }
 
 // While audio plays, the playhead and highlights are driven straight from the audio

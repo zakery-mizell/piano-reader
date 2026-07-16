@@ -466,6 +466,17 @@ p {
   color: #202421;
   font-size: 0.64rem;
   font-variant-numeric: tabular-nums;
+  transition: background 70ms ease-out, transform 70ms ease-out;
+}
+
+.piano-key.is-pressed {
+  background: var(--accent);
+  transform: translateX(3px);
+}
+
+.piano-key.is-black.is-pressed {
+  background: #a3762f;
+  color: #fff3dc;
 }
 
 .piano-key.is-black {
@@ -1121,4 +1132,10 @@ p {
   padding: 0;
   font-size: 1.05rem;
   line-height: 1;
+}
+
+.pill.is-playing {
+  border-color: rgba(255, 246, 220, 0.95);
+  box-shadow: 0 0 8px rgba(238, 176, 78, 0.55), inset 0 0 0 1px rgba(255, 246, 220, 0.5);
+  filter: brightness(1.45);
 }
