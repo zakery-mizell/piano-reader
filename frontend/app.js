@@ -47,6 +47,17 @@ const CHORD_QUALITIES = [
   { value: "alt", text: "alt" },
   { value: "5", text: "5" },
 ];
+// Scale kinds as the engine spells them in labels ("E minor pentatonic").
+const SCALE_KINDS = [
+  { value: "major", text: "major" },
+  { value: "natural_minor", text: "natural minor" },
+  { value: "major_pentatonic", text: "major pentatonic" },
+  { value: "minor_pentatonic", text: "minor pentatonic" },
+  { value: "blues", text: "blues" },
+  { value: "dorian", text: "dorian" },
+  { value: "mixolydian", text: "mixolydian" },
+];
+
 // Spellings people actually type, mapped onto the canonical suffixes above. Checked
 // case-sensitively first (M7 = maj7, m7 = minor 7), then lowercased.
 const CHORD_QUALITY_ALIASES = {
@@ -229,6 +240,10 @@ const el = {
   chordQualitySelect: document.querySelector("#chordQualitySelect"),
   chordLabelInput: document.querySelector("#chordLabelInput"),
   chordDeleteButton: document.querySelector("#chordDeleteButton"),
+  rootField: document.querySelector("#rootField"),
+  qualityField: document.querySelector("#qualityField"),
+  scaleKindField: document.querySelector("#scaleKindField"),
+  scaleKindSelect: document.querySelector("#scaleKindSelect"),
   undoButton: document.querySelector("#undoButton"),
 };
 
@@ -1553,13 +1568,8 @@ function selectPill(pill) {
     return;
   }
   state.selectedPill = pill;
-  if (pill.kind === "chord") {
-    populateChordInspector(timelineForKind("chord")[pill.index]);
-    el.chordInspector.hidden = false;
-  } else {
-    el.chordInspector.hidden = true;
-  }
-  // Re-render so the selected pill gains its delete control.
+  populateInspector(pill.kind, timelineForKind(pill.kind)[pill.index]);
+  el.chordInspector.hidden = false;
   renderPianoRoll();
 }
 
@@ -1602,8 +1612,8 @@ function startPillLabelEdit(kind, index) {
     labelSpan.hidden = false;
     if (commit && value && value !== item.label) {
       item.label = value;
-      if (kind === "chord" && state.selectedPill?.kind === "chord") {
-        populateChordInspector(item);
+      if (state.selectedPill?.kind === kind) {
+        populateInspector(kind, item);
       }
       markAnnotationsDirty(`${PILL_TRACKS[kind].noun} renamed to ${value}.`);
     } else {
@@ -1871,17 +1881,44 @@ function startAnnotationLabelEdit(index) {
   input.select();
 }
 
-function populateChordInspector(chord) {
-  const label = exactText(chord.label);
-  el.chordInspectorTitle.textContent = label || "Chord";
+function populateInspector(kind, item) {
+  const label = exactText(item.label);
+  el.chordInspectorTitle.textContent = label || PILL_TRACKS[kind].noun;
   el.chordLabelInput.value = label;
-  syncChordSelectsFromLabel(label);
+  el.rootField.hidden = kind !== "chord" && kind !== "scale";
+  el.qualityField.hidden = kind !== "chord";
+  el.scaleKindField.hidden = kind !== "scale";
+  el.chordDeleteButton.title = `Delete ${PILL_TRACKS[kind].noun.toLowerCase()}`;
+  syncSelectsFromLabel(kind, label);
 }
 
-function syncChordSelectsFromLabel(label) {
-  const parsed = parseChordLabel(label);
-  el.chordRootSelect.value = parsed ? parsed.root : "";
-  el.chordQualitySelect.value = parsed ? parsed.quality : "";
+function syncSelectsFromLabel(kind, label) {
+  if (kind === "chord") {
+    const parsed = parseChordLabel(label);
+    el.chordRootSelect.value = parsed ? parsed.root : "";
+    el.chordQualitySelect.value = parsed ? parsed.quality : "";
+  } else if (kind === "scale") {
+    const parsed = parseScaleLabel(label);
+    el.chordRootSelect.value = parsed ? parsed.root : "";
+    el.scaleKindSelect.value = parsed ? parsed.kind : "";
+  }
+}
+
+// Parses labels like "E minor pentatonic" into root + scale kind; free-form labels
+// ("C pentatonic + b7") intentionally fail and stay text-only.
+function parseScaleLabel(label) {
+  const match = /^([A-Ga-g][b#♭♯]?)\s+(.+)$/.exec(exactText(label).trim());
+  if (!match) {
+    return null;
+  }
+  const accidental = (match[1][1] || "").replace("♭", "b").replace("♯", "#");
+  const root = match[1][0].toUpperCase() + accidental;
+  if (!CHORD_ROOTS.includes(root)) {
+    return null;
+  }
+  const rest = match[2].trim().toLowerCase();
+  const kind = SCALE_KINDS.find((entry) => entry.text === rest || (rest === "minor" && entry.value === "natural_minor"));
+  return kind ? { root, kind: kind.value } : null;
 }
 
 // Parses labels like "Ebmaj", "Cm7", "F#7", "Bbø" into root + canonical quality.
@@ -1930,25 +1967,46 @@ function bindChordInspector() {
     el.chordQualitySelect.append(option);
   });
 
+  const scaleCustom = document.createElement("option");
+  scaleCustom.value = "";
+  scaleCustom.textContent = "custom";
+  el.scaleKindSelect.append(scaleCustom);
+  SCALE_KINDS.forEach((kind) => {
+    const option = document.createElement("option");
+    option.value = kind.value;
+    option.textContent = kind.text;
+    el.scaleKindSelect.append(option);
+  });
+
   const applySelects = () => {
-    if (el.chordRootSelect.value && el.chordQualitySelect.value) {
+    const kind = state.selectedPill?.kind;
+    if (kind === "chord" && el.chordRootSelect.value && el.chordQualitySelect.value) {
       el.chordLabelInput.value = `${el.chordRootSelect.value}${el.chordQualitySelect.value}`;
-      applyChordInspector();
+      applyInspector();
+    } else if (kind === "scale" && el.chordRootSelect.value && el.scaleKindSelect.value) {
+      const kindText = SCALE_KINDS.find((entry) => entry.value === el.scaleKindSelect.value)?.text;
+      el.chordLabelInput.value = `${el.chordRootSelect.value} ${kindText}`;
+      applyInspector();
     }
   };
   el.chordRootSelect.addEventListener("change", applySelects);
   el.chordQualitySelect.addEventListener("change", applySelects);
-  el.chordLabelInput.addEventListener("input", () => syncChordSelectsFromLabel(el.chordLabelInput.value));
+  el.scaleKindSelect.addEventListener("change", applySelects);
+  el.chordLabelInput.addEventListener("input", () => {
+    if (state.selectedPill) {
+      syncSelectsFromLabel(state.selectedPill.kind, el.chordLabelInput.value);
+    }
+  });
 
   el.chordInspector.addEventListener("submit", (event) => {
     event.preventDefault();
-    applyChordInspector();
+    applyInspector();
   });
   el.chordDeleteButton.addEventListener("click", () => {
-    if (state.selectedPill?.kind !== "chord") {
+    if (!state.selectedPill) {
       return;
     }
-    deletePill("chord", state.selectedPill.index);
+    deletePill(state.selectedPill.kind, state.selectedPill.index);
   });
 
   Object.keys(PILL_TRACKS).forEach((kind) => {
@@ -1967,24 +2025,24 @@ function bindChordInspector() {
   });
 }
 
-function applyChordInspector() {
-  const chords = timelineForKind("chord");
-  const chord = state.selectedPill?.kind === "chord" ? chords[state.selectedPill.index] : null;
-  if (!chord) {
+function applyInspector() {
+  const pill = state.selectedPill;
+  const item = pill ? timelineForKind(pill.kind)[pill.index] : null;
+  if (!item) {
     return;
   }
   const label = el.chordLabelInput.value.trim();
   if (!label) {
-    setAnnotationStatus("Chord labels cannot be empty.", "error");
+    setAnnotationStatus("Labels cannot be empty.", "error");
     return;
   }
-  if (label === chord.label) {
+  if (label === item.label) {
     return;
   }
-  chord.label = label;
+  item.label = label;
   el.chordInspectorTitle.textContent = label;
-  markAnnotationsDirty(`Chord updated to ${label}.`);
-  selectPillByRef("chord", chord);
+  markAnnotationsDirty(`${PILL_TRACKS[pill.kind].noun} updated to ${label}.`);
+  selectPillByRef(pill.kind, item);
 }
 
 

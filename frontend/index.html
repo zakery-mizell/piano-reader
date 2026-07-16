@@ -194,17 +194,20 @@
             </div>
             <form class="chord-inspector" id="chordInspector" data-testid="chord-inspector" hidden>
               <span class="chord-inspector-title" id="chordInspectorTitle">Chord</span>
-              <label class="editor-field">Root
+              <label class="editor-field" id="rootField">Root
                 <select id="chordRootSelect" data-testid="chord-root-select"></select>
               </label>
-              <label class="editor-field">Quality
+              <label class="editor-field" id="qualityField">Quality
                 <select id="chordQualitySelect" data-testid="chord-quality-select"></select>
+              </label>
+              <label class="editor-field" id="scaleKindField" hidden>Scale
+                <select id="scaleKindSelect" data-testid="scale-kind-select"></select>
               </label>
               <label class="editor-field chord-label-field">Label (free text)
                 <input id="chordLabelInput" type="text" data-testid="chord-label-input" required>
               </label>
-              <button class="editor-apply" type="submit" title="Apply chord changes" aria-label="Apply chord changes">✓</button>
-              <button class="editor-delete" id="chordDeleteButton" type="button" title="Delete chord" aria-label="Delete chord">×</button>
+              <button class="editor-apply" type="submit" title="Apply changes" aria-label="Apply changes">✓</button>
+              <button class="editor-delete" id="chordDeleteButton" type="button" title="Delete" aria-label="Delete selected pill">×</button>
             </form>
           </section>
 
