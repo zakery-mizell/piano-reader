@@ -101,3 +101,72 @@ def top_scale(
     key_hint: tuple[int, str] | None = None,
 ) -> dict:
     return rank_scales(notes, start_s, end_s, key_hint=key_hint, limit=1)[0]
+
+
+# A scale-track window needs enough melodic events to name a collection; sparser
+# windows inherit their neighbor by merging rather than guessing from 2-3 notes.
+SCALE_TRACK_MIN_NOTES = 4
+
+# Default scale-track window when no chorus grid is available: matches the section
+# window so labels change no faster than key estimates do.
+SCALE_TRACK_WINDOW_S = 8.0
+
+# Minimum-collection preference for the scale track: when a pentatonic/blues subset
+# already covers this share of the window's melodic weight, it is the better name for
+# what the hands are doing than the 7-note superset that also contains it (a player
+# "playing G major pentatonic" also matches E natural minor, but the 5-note label is
+# the musically informative one).
+SPARSE_SCALE_COVERAGE = 0.82
+
+# Sparse kinds eligible for the preference, ordered small-to-large.
+SPARSE_KINDS = ("major_pentatonic", "minor_pentatonic", "blues")
+
+
+def build_scale_track(
+    notes: Iterable[RawNote],
+    *,
+    start_s: float,
+    end_s: float,
+    window_s: float = SCALE_TRACK_WINDOW_S,
+    key_hint: tuple[int, str] | None = None,
+) -> list[dict]:
+    """Windowed scale-in-use timeline with adjacent identical labels merged."""
+
+    normalized_notes = normalize_notes(notes)
+    track: list[dict] = []
+    cursor = start_s
+    while cursor < end_s - 1e-6:
+        window_end = min(end_s, cursor + window_s)
+        overlapping = sum(1 for note in normalized_notes if note.overlap_s(cursor, window_end) > 0.0)
+        if overlapping >= SCALE_TRACK_MIN_NOTES:
+            best = _window_scale(normalized_notes, cursor, window_end, key_hint)
+            label = best["label"]
+            if track and track[-1]["label"] == label and abs(track[-1]["end_s"] - cursor) < 1e-6:
+                track[-1]["end_s"] = round(window_end, 4)
+            else:
+                track.append({"start_s": round(cursor, 4), "end_s": round(window_end, 4), "label": label})
+        cursor = window_end
+    return track
+
+
+def _window_scale(notes: list, start_s: float, end_s: float, key_hint: tuple[int, str] | None) -> dict:
+    ranked = rank_scales(notes, start_s, end_s, key_hint=key_hint, limit=8)
+    top = ranked[0]
+    if top["kind"] in SPARSE_KINDS:
+        return top
+    profile = normalized(melodic_histogram(notes, start_s, end_s))
+    total = sum(profile)
+    if total <= 0.0:
+        return top
+    top_pcs = _pc_set(top["root_pc"], top["kind"])
+    for candidate in ranked[1:]:
+        if candidate["kind"] not in SPARSE_KINDS:
+            continue
+        candidate_pcs = _pc_set(candidate["root_pc"], candidate["kind"])
+        # Only prefer a sparse subset of the winning collection, not an unrelated scale.
+        if not candidate_pcs <= top_pcs:
+            continue
+        coverage = sum(profile[pc] for pc in candidate_pcs) / total
+        if coverage >= SPARSE_SCALE_COVERAGE:
+            return candidate
+    return top

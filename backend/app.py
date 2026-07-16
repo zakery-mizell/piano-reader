@@ -88,6 +88,7 @@ def _job_payload(job: AnalysisJob) -> dict[str, Any]:
         "error": job.error,
         "created_at": job.created_at,
         "updated_at": job.updated_at,
+        "original_filename": job.original_filename,
         "audio_url": f"/api/analyses/{job.analysis_id}/audio",
     }
     if job.status == "completed":
@@ -229,7 +230,7 @@ def health() -> dict[str, str]:
 
 def _result_duration(result: dict[str, Any]) -> float:
     ends: list[float] = []
-    for field in ("notes", "sections", "form_sections", "chord_track", "chords"):
+    for field in ("notes", "sections", "form_sections", "chord_track", "chords", "melody_track", "scale_track"):
         for item in result.get(field, []):
             if isinstance(item, dict):
                 value = item.get("offset_s" if field == "notes" else "end_s")
@@ -271,6 +272,67 @@ def _validate_timeline(items: Any, *, kind: str, duration_s: float) -> list[dict
             }
         )
     return sorted(validated, key=lambda item: (item["start_s"], item["end_s"], item["label"]))
+
+
+def _validate_roll_annotations(items: Any, *, duration_s: float) -> list[dict[str, Any]]:
+    if not isinstance(items, list):
+        raise ValueError("roll_annotations must be an array")
+    validated: list[dict[str, Any]] = []
+    for index, item in enumerate(items):
+        if not isinstance(item, dict):
+            raise ValueError(f"roll annotation {index} must be an object")
+        label = item.get("label")
+        start = item.get("start_s")
+        end = item.get("end_s")
+        low = item.get("low_pitch")
+        high = item.get("high_pitch")
+        if not isinstance(label, str) or not label.strip() or len(label.strip()) > 80:
+            raise ValueError(f"roll annotation {index} has an invalid label")
+        if (
+            not isinstance(start, int | float)
+            or isinstance(start, bool)
+            or not isinstance(end, int | float)
+            or isinstance(end, bool)
+            or not math.isfinite(float(start))
+            or not math.isfinite(float(end))
+            or float(start) < 0
+            or float(end) <= float(start)
+        ):
+            raise ValueError(f"roll annotation {index} has an invalid time range")
+        if duration_s > 0 and float(end) > duration_s + 0.05:
+            raise ValueError(f"roll annotation {index} ends after the recording")
+        if (
+            not isinstance(low, int)
+            or isinstance(low, bool)
+            or not isinstance(high, int)
+            or isinstance(high, bool)
+            or not 0 <= low <= 127
+            or not 0 <= high <= 127
+            or low > high
+        ):
+            raise ValueError(f"roll annotation {index} has an invalid pitch range")
+        validated.append(
+            {
+                "start_s": round(float(start), 3),
+                "end_s": round(float(end), 3),
+                "low_pitch": low,
+                "high_pitch": high,
+                "label": label.strip(),
+            }
+        )
+    return sorted(validated, key=lambda item: (item["start_s"], item["end_s"], item["label"]))
+
+
+def _validate_editable_text(payload: dict[str, Any], field: str, current: Any) -> str | None:
+    """Editable summary text (overall key, form): absent keeps the stored value."""
+    if field not in payload:
+        return current if isinstance(current, str) or current is None else None
+    value = payload.get(field)
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value.strip()) > 80:
+        raise ValueError(f"{field} must be null or a string of at most 80 characters")
+    return value.strip() or None
 
 
 def _saved_analysis_summary(job: AnalysisJob) -> dict[str, Any] | None:
@@ -422,6 +484,21 @@ def save_analysis_annotations(analysis_id: str, payload: dict[str, Any] = Body(.
         duration_s = _result_duration(result)
         chord_track = _validate_timeline(payload.get("chord_track"), kind="chord", duration_s=duration_s)
         form_sections = _validate_timeline(payload.get("form_sections"), kind="section", duration_s=duration_s)
+        # Older clients do not send the newer tracks; keep whatever the result already has.
+        if "melody_track" in payload:
+            melody_track = _validate_timeline(payload.get("melody_track"), kind="melody", duration_s=duration_s)
+        else:
+            melody_track = result.get("melody_track", [])
+        if "scale_track" in payload:
+            scale_track = _validate_timeline(payload.get("scale_track"), kind="scale", duration_s=duration_s)
+        else:
+            scale_track = result.get("scale_track", [])
+        if "roll_annotations" in payload:
+            roll_annotations = _validate_roll_annotations(payload.get("roll_annotations"), duration_s=duration_s)
+        else:
+            roll_annotations = result.get("roll_annotations", [])
+        overall_key = _validate_editable_text(payload, "overall_key", result.get("overall_key"))
+        form = _validate_editable_text(payload, "form", result.get("form"))
     except (OSError, ValueError) as exc:
         return _json_error(422, str(exc))
 
@@ -429,10 +506,17 @@ def save_analysis_annotations(analysis_id: str, payload: dict[str, Any] = Body(.
         result["detected_timelines"] = {
             "chord_track": result.get("chord_track", []),
             "form_sections": result.get("form_sections", []),
+            "melody_track": result.get("melody_track", []),
+            "scale_track": result.get("scale_track", []),
         }
     saved_at = _now()
     result["chord_track"] = chord_track
     result["form_sections"] = form_sections
+    result["melody_track"] = melody_track
+    result["scale_track"] = scale_track
+    result["roll_annotations"] = roll_annotations
+    result["overall_key"] = overall_key
+    result["form"] = form
     result["annotation_metadata"] = {
         "format": "piano-reader-analysis",
         "version": 1,
@@ -450,6 +534,28 @@ def save_analysis_annotations(analysis_id: str, payload: dict[str, Any] = Body(.
     except OSError as exc:
         return _json_error(500, f"could not save analysis: {exc}")
     return JSONResponse(content={"status": "saved", "updated_at": saved_at, "result": result})
+
+
+@app.delete("/api/analyses/{analysis_id}")
+def delete_analysis(analysis_id: str) -> JSONResponse:
+    if not _valid_analysis_id(analysis_id):
+        return _json_error(404, "analysis not found")
+    analysis_dir = _job_dir(analysis_id)
+    with _jobs_lock:
+        job = _jobs.pop(analysis_id, None)
+    if job is None and not analysis_dir.is_dir():
+        return _json_error(404, "analysis not found")
+    if job is not None and job.status in {"pending", "processing"}:
+        with _jobs_lock:
+            _jobs[analysis_id] = job
+        return _json_error(409, "analysis is still processing; wait for it to finish before deleting")
+    try:
+        shutil.rmtree(analysis_dir, ignore_errors=False)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        return _json_error(500, f"could not delete analysis: {exc}")
+    return JSONResponse(content={"status": "deleted", "analysis_id": analysis_id})
 
 
 @app.get("/api/analyses/{analysis_id}/audio")

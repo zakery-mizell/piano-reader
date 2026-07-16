@@ -48,18 +48,32 @@ downloads complete, subsequent launches and every analysis are fully offline.
   experimental **Mirelo / MuScriptor Large** model before uploading. Each saved
   analysis records and displays which transcriber produced its notes.
 - **Piano roll:** every detected note is drawn by pitch and real recorded time.
-  The time guide lines are visual references only; the app does not snap,
-  quantize, or impose a meter on the performance. Section colors and boundaries
-  remain visible behind the notes, and the horizontal scale is adjustable.
-- **Corrections:** chord labels/times and form-section labels/times are editable.
-  Notes stay read-only so manual harmonic corrections cannot silently rewrite the
-  transcription evidence. **Save changes** updates the local saved analysis while
-  preserving the original detected timelines for **Reset detected**.
+  There is no grid: nothing is snapped, quantized, or forced onto a meter. Section
+  colors and boundaries remain visible behind the notes, and the horizontal scale is
+  adjustable. A **Compact** toggle hides pitch rows with no notes and labels every
+  remaining row. **✏ Box note** draws a labeled box over any time/pitch region (e.g.
+  “left hand vamp”); boxes can be renamed, moved, and deleted.
+- **Corrections:** melody, chord, scale, and section pills live in four rows pinned
+  under the piano roll and share its time scale. Drag a pill to move it, drag an edge
+  to resize — edges snap to detected note starts/ends, never to a grid — double-click
+  it to rename (free text like `C pentatonic + b7` is fine), and double-click empty
+  row space to add. The chord inspector offers root/quality dropdowns; overall key
+  and form are edited directly in the summary band. Notes stay read-only so manual
+  corrections cannot silently rewrite the transcription evidence. **Save changes**
+  updates the local saved analysis while preserving the original detected timelines
+  for **Reset detected**.
+- **Form detection on real recordings:** the engine detects a false start (a short
+  opening gesture, a silence, then a restart), finds the repeating chorus period by
+  chroma self-similarity, fits an 8/12/16-bar grid to it by cross-chorus agreement
+  and harmonic purity, labels every bar's chord with cross-chorus pattern completion,
+  and emits a windowed scale track that prefers pentatonic labels when the pentatonic
+  collection covers the melody.
 - **Saved analyses:** completed analyses automatically appear in the local **Saved
   analyses** library with their audio, notes, and corrections, including after the app
-  restarts. **Export JSON** creates a portable backup; **Open analysis JSON** reopens
-  that workspace later without rerunning transcription. Audio is not embedded in an
-  exported JSON, so the imported workspace remains inspectable but has no playback.
+  restarts. Each row has a **×** button that permanently deletes the analysis and its
+  audio from this Mac. **Export JSON** creates a portable backup; **Open analysis JSON**
+  reopens that workspace later without rerunning transcription. Audio is not embedded in
+  an exported JSON, so the imported workspace remains inspectable but has no playback.
 - **Your recordings:** put real recordings anywhere; the app copies uploads into
   `analysis-output/api/`. The `samples/` directory holds the user's own
   recordings and is read-only — never modified by the app or tooling.

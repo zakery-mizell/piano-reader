@@ -347,6 +347,32 @@ def test_saved_analysis_survives_restart_and_persists_annotations(
             assert recovered_audio.status_code == 200
             assert recovered_audio.content == audio.read_bytes()
 
+            edited = await client.put(
+                f"/api/analyses/{analysis_id}/annotations",
+                json={
+                    **annotations,
+                    "melody_track": [{"label": "E", "start_s": 0.0, "end_s": 0.5}],
+                    "overall_key": "C minor",
+                    "form": "AAB",
+                },
+            )
+            assert edited.status_code == 200, edited.text
+            edited_result = edited.json()["result"]
+            assert edited_result["melody_track"][0]["label"] == "E"
+            assert edited_result["overall_key"] == "C minor"
+            assert edited_result["form"] == "AAB"
+            reread = await client.get(f"/api/analyses/{analysis_id}/result")
+            assert reread.json()["melody_track"][0]["label"] == "E"
+            assert reread.json()["overall_key"] == "C minor"
+
+            deleted = await client.delete(f"/api/analyses/{analysis_id}")
+            assert deleted.status_code == 200
+            assert deleted.json()["status"] == "deleted"
+            assert (await client.get(f"/api/analyses/{analysis_id}")).status_code == 404
+            assert (await client.delete(f"/api/analyses/{analysis_id}")).status_code == 404
+            listing_after = await client.get("/api/analyses")
+            assert listing_after.json()["analyses"] == []
+
     asyncio.run(scenario())
 
 

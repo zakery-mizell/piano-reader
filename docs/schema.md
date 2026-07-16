@@ -23,15 +23,27 @@ Required top-level fields:
 - `chord_track`: flat, fine-grained chord timeline `{start_s, end_s, label}` covering the
   whole recording (one entry per detected chord event, before per-section aggregation).
   The richer per-section `chords` field is retained for compatibility.
+- `melody_track`: user-annotated melody timeline `{start_s, end_s, label}`. Engines emit
+  an empty array; entries are created in the browser's melody pill row and free-text
+  labels (e.g. `E pentatonic run`) are allowed.
+- `scale_track`: scale-in-use timeline `{start_s, end_s, label}`. The engine populates it
+  from windowed scale ranking (aligned to the chorus bar grid when one is detected, with
+  a minimum-collection preference so pentatonic playing is labeled as the pentatonic,
+  not its 7-note superset); it is user-editable like the other pill rows.
+- `roll_annotations`: user-drawn labeled boxes over the piano roll,
+  `{start_s, end_s, low_pitch, high_pitch, label}` — e.g. marking a left-hand vamp or a
+  repeated line. Engines emit an empty array.
 - `confidence`: 0..1 aggregate analysis confidence.
 - `no_piano`: boolean, true when the note event surface is too sparse to analyze.
 - `annotation_metadata`: optional object added by the browser's **Save JSON** action.
   It identifies the `piano-reader-analysis` format and records its version, save/export
-  time, and that note events remained read-only. `chord_track` and `form_sections`
-  contain the user's current corrected timelines.
-- `detected_timelines`: optional preserved copy of the model-generated `chord_track` and
-  `form_sections`, created the first time corrections are saved to the local library.
-  This is the source used by **Reset detected** and is not modified by later corrections.
+  time, and that note events remained read-only. `chord_track`, `form_sections`,
+  `melody_track`, `overall_key`, and `form` contain the user's current corrections.
+- `detected_timelines`: optional preserved copy of the model-generated `chord_track`,
+  `form_sections`, `melody_track`, and `scale_track`, created the first time corrections
+  are saved to the local library. This is the source used by **Reset detected** and is
+  not modified by later corrections. `roll_annotations` are purely user data and are
+  never reset.
 
 Saved JSON files intentionally do not embed source audio. Opening one restores the
 piano roll, inferred details, and editable timelines without rerunning transcription;

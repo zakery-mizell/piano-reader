@@ -9,7 +9,7 @@ from .events import RawNote, clip_notes, normalize_notes, note_span
 from .form import analyze_form, detect_blues_form
 from .keys import estimate_key
 from .profiles import BASS_CUTOFF_MIDI, bass_histogram, melodic_histogram, normalized, pitch_class_histogram
-from .scales import rank_scales
+from .scales import build_scale_track, rank_scales
 from .segments import detect_sections
 from .theory import pc_name
 
@@ -68,6 +68,32 @@ def _apply_blues_override(section: dict, notes: list) -> dict:
     }
 
 
+def _build_scale_track_payload(notes: list, sections: list[dict], form_payload: dict) -> list[dict]:
+    if not notes:
+        return []
+    chorus = form_payload.get("chorus")
+    false_start = form_payload.get("false_start")
+    span_start = min(note.onset_s for note in notes)
+    span_end = max(note.offset_s for note in notes)
+    start_s = false_start["restart_s"] if false_start else span_start
+    key_hint = None
+    if sections:
+        details = sections[0].get("key_details", {})
+        if details.get("root_pc") is not None and details.get("mode") is not None:
+            key_hint = (details["root_pc"], details["mode"])
+    if chorus is not None:
+        # Two-bar windows aligned to the chorus grid track scale changes at the rate
+        # players actually switch collections (per phrase), not per section.
+        return build_scale_track(
+            notes,
+            start_s=chorus["grid_start_s"],
+            end_s=span_end,
+            window_s=chorus["bar_s"] * 2,
+            key_hint=key_hint,
+        )
+    return build_scale_track(notes, start_s=start_s, end_s=span_end, key_hint=key_hint)
+
+
 def _confidence(sections: list[dict], no_piano: bool) -> float:
     if no_piano or not sections:
         return 0.0
@@ -112,11 +138,14 @@ def analyze_notes(notes: Iterable[RawNote], *, analysis_id: str = "symbolic") ->
 
     section_payloads = [_apply_blues_override(section, normalized_notes) for section in section_payloads]
     form_payload = analyze_form(normalized_notes, section_payloads)
-    chord_track_full = detect_chords(normalized_notes, merge_repeats=True)
+    # A detected chorus grid yields bar-accurate chords for real tempos; the fixed
+    # 2-second grid remains the default so fixture-calibrated behavior is unchanged.
+    chord_track_full = form_payload.get("chord_track_override") or detect_chords(normalized_notes, merge_repeats=True)
     chord_track = [
         {"start_s": chord["start_s"], "end_s": chord["end_s"], "label": chord["label"]}
         for chord in chord_track_full
     ]
+    scale_track = _build_scale_track_payload(normalized_notes, section_payloads, form_payload)
     total_duration = sum(note.duration_s for note in normalized_notes)
     span_start, span_end = note_span(normalized_notes)
     no_piano = len(normalized_notes) < 4 or total_duration < 0.5 or span_end - span_start < 0.5
@@ -136,6 +165,7 @@ def analyze_notes(notes: Iterable[RawNote], *, analysis_id: str = "symbolic") ->
         "note_events": notes_payload,
         "chords": chord_track_full,
         "chord_track": chord_track,
+        "scale_track": scale_track,
         "sections": section_payloads,
         "confidence": _confidence(section_payloads, no_piano),
         "no_piano": no_piano,

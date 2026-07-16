@@ -6,8 +6,44 @@ from collections import defaultdict
 from collections.abc import Iterable
 
 from .chords import HARMONIC_WINDOW_S, detect_chords
+from .chorus import detect_chorus
 from .events import RawNote, normalize_notes
 from .theory import pc_name
+
+# A false start is a brief opening gesture that is abandoned before the take restarts:
+# a few notes, then a silence far longer than a phrase breath, then the actual
+# performance. The fragment must be short and the remainder must dominate the take,
+# otherwise an expressive pause inside a real performance would be mislabeled.
+FALSE_START_MAX_S = 15.0
+FALSE_START_MIN_GAP_S = 1.5
+FALSE_START_MIN_NOTES = 2
+FALSE_START_MIN_REMAINDER_RATIO = 3.0
+
+
+def detect_false_start(notes: Iterable[RawNote]) -> dict | None:
+    normalized = normalize_notes(notes)
+    if len(normalized) < FALSE_START_MIN_NOTES + 4:
+        return None
+    ordered = sorted(normalized, key=lambda note: note.onset_s)
+    total_end = max(note.offset_s for note in ordered)
+    fragment_end = ordered[0].offset_s
+    for index in range(1, len(ordered)):
+        note = ordered[index]
+        gap = note.onset_s - fragment_end
+        if fragment_end - ordered[0].onset_s > FALSE_START_MAX_S:
+            return None
+        if gap >= FALSE_START_MIN_GAP_S and index >= FALSE_START_MIN_NOTES:
+            fragment_span = fragment_end - ordered[0].onset_s
+            remainder_span = total_end - note.onset_s
+            if remainder_span >= FALSE_START_MIN_REMAINDER_RATIO * max(fragment_span, 1.0):
+                return {
+                    "start_s": round(ordered[0].onset_s, 4),
+                    "end_s": round(fragment_end, 4),
+                    "restart_s": round(note.onset_s, 4),
+                }
+            return None
+        fragment_end = max(fragment_end, note.offset_s)
+    return None
 
 # The validated blues pattern is the common 12-bar dominant blues: I7-IV7-I7-I7 /
 # IV7-IV7-I7-I7 / V7-IV7-I7-V7.
@@ -168,9 +204,19 @@ def _overall_key(sections: list[dict], blues: dict | None) -> str | None:
 
 def analyze_form(notes: Iterable[RawNote], sections: list[dict]) -> dict:
     normalized = normalize_notes(notes)
-    blues = detect_blues_form(normalized)
+    false_start = detect_false_start(normalized)
+    main_notes = (
+        [note for note in normalized if note.onset_s >= false_start["restart_s"]]
+        if false_start is not None
+        else normalized
+    )
+    # The fixed-grid dominant-blues detector assumes bars start at 0, so it only runs on
+    # takes without a false start (its fixture domain); offset takes use the chorus path.
+    blues = detect_blues_form(normalized) if false_start is None else None
     modulations = _modulations(sections)
     overall = _overall_key(sections, blues)
+    chord_track_override: list[dict] | None = None
+    chorus = None
 
     if blues is not None:
         # Blues detection is the authoritative form: keep its label and align choruses to
@@ -178,29 +224,53 @@ def analyze_form(notes: Iterable[RawNote], sections: list[dict]) -> dict:
         form = blues
         form_sections = _blues_choruses(blues)
     else:
-        # A repeating chorus implies one tonal home, so we only claim a cycle when the piece
-        # does not modulate between sections; a modulating piece reports its sections instead
-        # (its vamp may repeat locally but the form is not a single cycle).
-        chord_track = detect_chords(normalized, merge_repeats=True)
-        cycle = None if modulations else detect_cycle([chord["root_pc"] for chord in chord_track])
-        if cycle is not None:
+        chorus = detect_chorus(main_notes)
+        if chorus is not None:
             form = {
-                "label": f"repeating {cycle['period']}-chord cycle",
-                "kind": "cycle",
-                "period": cycle["period"],
-                "cycles": cycle["cycles"],
-                "agreement": cycle["agreement"],
+                "label": f"repeating {chorus['bars_per_chorus']}-bar form",
+                "kind": f"{chorus['bars_per_chorus']}-bar chorus",
+                "period_s": chorus["period_s"],
+                "bars_per_chorus": chorus["bars_per_chorus"],
+                "bar_s": chorus["bar_s"],
+                "cycles": chorus["cycles"],
+                "agreement": chorus["agreement"],
+                "similarity": chorus["similarity"],
             }
-            form_sections = _cycle_choruses(chord_track, cycle["period"])
+            form_sections = chorus["choruses"]
+            chord_track_override = chorus["chord_track"]
         else:
-            form = {"label": "unknown form", "kind": "unknown"}
-            form_sections = _section_fallback(sections)
+            # A repeating chorus implies one tonal home, so we only claim a cycle when the
+            # piece does not modulate between sections; a modulating piece reports its
+            # sections instead (its vamp may repeat locally but the form is not a cycle).
+            chord_track = detect_chords(main_notes, merge_repeats=True)
+            cycle = None if modulations else detect_cycle([chord["root_pc"] for chord in chord_track])
+            if cycle is not None:
+                form = {
+                    "label": f"repeating {cycle['period']}-chord cycle",
+                    "kind": "cycle",
+                    "period": cycle["period"],
+                    "cycles": cycle["cycles"],
+                    "agreement": cycle["agreement"],
+                }
+                form_sections = _cycle_choruses(chord_track, cycle["period"])
+            else:
+                form = {"label": "unknown form", "kind": "unknown"}
+                form_sections = _section_fallback(sections)
+
+    if false_start is not None:
+        form_sections = [
+            {"start_s": false_start["start_s"], "end_s": false_start["end_s"], "label": "False start"},
+            *[section for section in form_sections if section["end_s"] > false_start["restart_s"]],
+        ]
 
     return {
         "form": form,
         "form_sections": form_sections,
         "overall_key": overall,
         "modulations": modulations,
+        "false_start": false_start,
+        "chorus": chorus,
+        "chord_track_override": chord_track_override,
         "local_keys": [
             {"start_s": section["start_s"], "end_s": section["end_s"], "label": section["key"]}
             for section in sections

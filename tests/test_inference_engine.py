@@ -169,3 +169,61 @@ def test_form_modulation_overall_key_and_unknown_abstention() -> None:
 
     unknown = analyze_notes(load_notes("block_chord_progression"), analysis_id="unknown-form")
     assert unknown["form_details"]["kind"] == "unknown"
+
+
+def _chorus_test_notes() -> list[dict]:
+    """A false start, then three choruses of a 12-bar minor progression at 1.5 s bars."""
+
+    notes = [_note(pitch, 0.2 + 0.2 * index, 0.4 + 0.2 * index) for index, pitch in enumerate((52, 55, 59))]
+    e_min = (40, 52, 55, 59)
+    c_maj = (36, 48, 52, 55)
+    g_min = (43, 55, 58, 62)
+    d_maj = (38, 50, 54, 57)
+    a_maj = (45, 57, 61, 64)
+    progression = [e_min, c_maj, c_maj, c_maj, c_maj, e_min, g_min, g_min, d_maj, a_maj, a_maj, e_min]
+    cursor = 3.0
+    for _ in range(3):
+        for chord in progression:
+            notes.extend(_note(pitch, cursor, cursor + 1.45) for pitch in chord)
+            cursor += 1.5
+    return notes
+
+
+def test_false_start_chorus_grid_and_bar_chords() -> None:
+    result = analyze_notes(_chorus_test_notes(), analysis_id="chorus-test")
+    details = result["form_details"]
+
+    assert result["form_sections"][0]["label"] == "False start"
+    assert details["kind"] == "12-bar chorus"
+    assert details["bars_per_chorus"] == 12
+    assert details["cycles"] == 3
+    labels = [section["label"] for section in result["form_sections"]]
+    assert labels == ["False start", "Chorus 1", "Chorus 2", "Chorus 3"]
+
+    assert len(result["chord_track"]) == 36
+    chorus_labels = [chord["label"] for chord in result["chord_track"][:12]]
+    assert chorus_labels == [
+        "Em", "Cmaj", "Cmaj", "Cmaj", "Cmaj", "Em", "Gm", "Gm", "Dmaj", "Amaj", "Amaj", "Em",
+    ]
+    # Every chorus repeats the same root cycle.
+    roots = [chord["label"] for chord in result["chord_track"]]
+    assert roots[12:24] == roots[:12] == roots[24:36]
+
+    assert isinstance(result["scale_track"], list)
+    assert all(track["end_s"] > track["start_s"] for track in result["scale_track"])
+
+
+def test_false_start_requires_real_gap_and_short_fragment() -> None:
+    from backend.inference.form import detect_false_start
+
+    # Continuous playing: no false start.
+    continuous = [_note(60, index * 0.5, index * 0.5 + 0.45) for index in range(40)]
+    assert detect_false_start(continuous) is None
+
+    # Short fragment, real silence, long remainder: false start detected.
+    fragment = [_note(60, 0.0, 0.5), _note(64, 0.4, 0.9)]
+    remainder = [_note(60, 3.0 + index * 0.5, 3.4 + index * 0.5) for index in range(40)]
+    found = detect_false_start(fragment + remainder)
+    assert found is not None
+    assert found["end_s"] == pytest.approx(0.9, abs=0.01)
+    assert found["restart_s"] == pytest.approx(3.0, abs=0.01)

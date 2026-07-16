@@ -36,6 +36,9 @@ def _schema_result(symbolic: dict, *, tuning_offset_cents: float, transcription_
         "form_sections": symbolic.get("form_sections", []),
         "chords": symbolic.get("chords", []),
         "chord_track": symbolic.get("chord_track", []),
+        "melody_track": symbolic.get("melody_track", []),
+        "scale_track": symbolic.get("scale_track", []),
+        "roll_annotations": symbolic.get("roll_annotations", []),
         "confidence": symbolic.get("confidence", 0.0),
         "no_piano": symbolic.get("no_piano", False),
     }
