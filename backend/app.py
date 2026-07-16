@@ -578,19 +578,35 @@ def _reset_state_for_tests() -> None:
         _jobs.clear()
 
 
-class _NoCacheStaticFiles(StaticFiles):
-    """Static frontend files must revalidate on every load.
+class _NoStoreStaticFiles(StaticFiles):
+    """Static frontend files must never be cached.
 
-    Browsers apply heuristic caching when no Cache-Control header is present, which
-    can keep a stale app.js executing after the app updates. no-cache still allows
-    conditional requests (ETag/304), so repeat loads stay fast.
+    Browsers apply heuristic caching when no Cache-Control header is present, and
+    Safari in particular keeps executing a stale app.js long after the app updates.
+    This is a local single-user app; caching buys nothing and staleness costs a lot.
     """
 
     def file_response(self, *args, **kwargs):  # type: ignore[override]
         response = super().file_response(*args, **kwargs)
-        response.headers["Cache-Control"] = "no-cache"
+        response.headers["Cache-Control"] = "no-store"
         return response
 
 
+@app.get("/", include_in_schema=False)
+def serve_index() -> Response:
+    """Serve index.html with version-stamped asset URLs.
+
+    Each asset reference gets ?v=<mtime>, so every update is a brand-new URL that no
+    previously cached entry (from any browser, any era of cache headers) can shadow.
+    """
+
+    html = (FRONTEND_DIR / "index.html").read_text()
+    for asset in ("style.css", "vendor/wavesurfer.min.js", "app.js"):
+        asset_path = FRONTEND_DIR / asset
+        if asset_path.is_file():
+            html = html.replace(f'"./{asset}"', f'"./{asset}?v={int(asset_path.stat().st_mtime)}"')
+    return Response(content=html, media_type="text/html", headers={"Cache-Control": "no-store"})
+
+
 if FRONTEND_DIR.exists():
-    app.mount("/", _NoCacheStaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+    app.mount("/", _NoStoreStaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
