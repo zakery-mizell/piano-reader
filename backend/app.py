@@ -578,5 +578,19 @@ def _reset_state_for_tests() -> None:
         _jobs.clear()
 
 
+class _NoCacheStaticFiles(StaticFiles):
+    """Static frontend files must revalidate on every load.
+
+    Browsers apply heuristic caching when no Cache-Control header is present, which
+    can keep a stale app.js executing after the app updates. no-cache still allows
+    conditional requests (ETag/304), so repeat loads stay fast.
+    """
+
+    def file_response(self, *args, **kwargs):  # type: ignore[override]
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 if FRONTEND_DIR.exists():
-    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+    app.mount("/", _NoCacheStaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

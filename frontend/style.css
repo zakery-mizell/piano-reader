@@ -754,7 +754,14 @@ p {
   width: 2px;
   background: #f05d5e;
   pointer-events: none;
-  transition: left 70ms linear;
+}
+
+#pianoRollHighlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
 }
 
 

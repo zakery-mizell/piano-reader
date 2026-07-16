@@ -121,6 +121,9 @@ const state = {
   pillDrag: null,
   snapTimes: [],
   displayedPitches: [],
+  rollGeometry: null,
+  playheadFrame: null,
+  playheadLoopActive: false,
   annotateMode: false,
   annotationDraft: null,
   annotationDrag: null,
@@ -185,6 +188,7 @@ const el = {
   playPauseButton: document.querySelector("#playPauseButton"),
   pianoKeys: document.querySelector("#pianoKeys"),
   pianoRollCanvas: document.querySelector("#pianoRollCanvas"),
+  pianoRollHighlight: document.querySelector("#pianoRollHighlight"),
   pianoRollHelp: document.querySelector("#pianoRollHelp"),
   pianoRollPlayhead: document.querySelector("#pianoRollPlayhead"),
   pianoRollScroll: document.querySelector("#pianoRollScroll"),
@@ -1050,6 +1054,10 @@ function renderPianoRoll() {
   canvas.height = Math.ceil(height * ratio);
   canvas.style.width = `${width}px`;
   canvas.style.height = `${height}px`;
+  el.pianoRollHighlight.width = Math.ceil(width * ratio);
+  el.pianoRollHighlight.height = Math.ceil(height * ratio);
+  el.pianoRollHighlight.style.width = `${width}px`;
+  el.pianoRollHighlight.style.height = `${height}px`;
   el.pianoRollStage.style.width = `${width}px`;
   el.pianoRollStage.style.height = `${height}px`;
   const context = canvas.getContext("2d");
@@ -1109,6 +1117,7 @@ function renderPianoRoll() {
     (left, right) => left - right,
   );
   state.displayedPitches = pitches;
+  state.rollGeometry = { pixelsPerSecond, duration, rowIndexByPitch, ratio, width, height };
   renderRollAnnotations(pixelsPerSecond, rowIndexByPitch);
   Object.keys(PILL_TRACKS).forEach((kind) => renderPillStrip(kind, pixelsPerSecond, duration, width));
   renderPianoKeys(pitches, compact, height);
@@ -1849,6 +1858,86 @@ function positionPianoPlayhead(time) {
   el.pianoRollPlayhead.style.left = `${clamp(time / duration, 0, 1) * canvasWidth}px`;
 }
 
+// Softly light up every note sounding at `time` on the overlay canvas.
+function paintActiveNotes(time) {
+  const geometry = state.rollGeometry;
+  const canvas = el.pianoRollHighlight;
+  if (!geometry || !canvas || !state.result) {
+    return;
+  }
+  const context = canvas.getContext("2d");
+  context.setTransform(geometry.ratio, 0, 0, geometry.ratio, 0, 0);
+  context.clearRect(0, 0, geometry.width, geometry.height);
+  for (const note of getArray(state.result.notes)) {
+    const onset = numeric(note.onset_s, 0);
+    const offset = numeric(note.offset_s, onset);
+    if (onset > time || offset < time) {
+      continue;
+    }
+    const rowIndex = geometry.rowIndexByPitch.get(Math.round(numeric(note.pitch, 60)));
+    if (rowIndex === undefined) {
+      continue;
+    }
+    const x = onset * geometry.pixelsPerSecond;
+    const noteWidth = Math.max(2, (offset - onset) * geometry.pixelsPerSecond);
+    const y = rowIndex * PIANO_ROW_HEIGHT + 2;
+    context.fillStyle = "rgba(255, 250, 230, 0.4)";
+    context.fillRect(x, y, noteWidth, PIANO_ROW_HEIGHT - 4);
+    context.strokeStyle = "rgba(255, 255, 255, 0.8)";
+    context.lineWidth = 1.2;
+    context.strokeRect(x + 0.6, y + 0.6, noteWidth - 1.2, PIANO_ROW_HEIGHT - 5.2);
+  }
+}
+
+// While audio plays, the playhead and highlights are driven straight from the audio
+// clock every animation frame, so the roll can never drift from what is heard. The
+// loop runs until the pause/finish handlers stop it — it must not gate itself on
+// isPlaying(), which can still be false on the frame right after the "play" event.
+function startPlayheadLoop() {
+  if (state.playheadLoopActive) {
+    return;
+  }
+  state.playheadLoopActive = true;
+  const step = () => {
+    if (!state.playheadLoopActive) {
+      return;
+    }
+    if (state.waveSurfer) {
+      const time = state.waveSurfer.getCurrentTime();
+      updatePlaybackPosition(time);
+      followPlayhead(time);
+    }
+    state.playheadFrame = window.requestAnimationFrame(step);
+  };
+  state.playheadFrame = window.requestAnimationFrame(step);
+}
+
+function stopPlayheadLoop() {
+  state.playheadLoopActive = false;
+  if (state.playheadFrame !== null) {
+    window.cancelAnimationFrame(state.playheadFrame);
+    state.playheadFrame = null;
+  }
+}
+
+function followPlayhead(time) {
+  const geometry = state.rollGeometry;
+  if (!geometry) {
+    return;
+  }
+  const scroll = el.pianoRollScroll;
+  const view = scroll.clientWidth;
+  if (geometry.width <= view) {
+    return;
+  }
+  const x = clamp(time / geometry.duration, 0, 1) * geometry.width;
+  // Nudge the view only when the playhead leaves the comfortable middle band, so
+  // manual browsing while paused is never fought.
+  if (x < scroll.scrollLeft + view * 0.1 || x > scroll.scrollLeft + view * 0.8) {
+    scroll.scrollLeft = clamp(x - view * 0.3, 0, geometry.width - view);
+  }
+}
+
 function loadWaveform(audioUrl) {
   resetWaveform();
   if (!window.WaveSurfer) {
@@ -1882,13 +1971,21 @@ function loadWaveform(audioUrl) {
     setTimeReadout(waveSurfer.getCurrentTime(), state.duration);
     renderLanes();
   });
+  // timeupdate comes from the media element itself and keeps firing when the tab is
+  // hidden (rAF pauses there), so the roll can never drift from the audio.
   waveSurfer.on("timeupdate", syncPlaybackUi);
-  waveSurfer.on("audioprocess", syncPlaybackUi);
   waveSurfer.on("seeking", syncPlaybackUi);
   waveSurfer.on("interaction", syncPlaybackUi);
-  waveSurfer.on("play", syncPlaybackUi);
-  waveSurfer.on("pause", syncPlaybackUi);
+  waveSurfer.on("play", () => {
+    syncPlaybackUi();
+    startPlayheadLoop();
+  });
+  waveSurfer.on("pause", () => {
+    stopPlayheadLoop();
+    syncPlaybackUi();
+  });
   waveSurfer.on("finish", () => {
+    stopPlayheadLoop();
     el.playPauseButton.textContent = "Play";
     syncPlaybackUi();
   });
@@ -1904,15 +2001,20 @@ function syncPlaybackUi() {
   const time = state.waveSurfer.getCurrentTime();
   const duration = state.waveSurfer.getDuration() || state.duration;
   state.duration = duration || state.duration;
-  el.playPauseButton.textContent = state.waveSurfer.isPlaying() ? "Pause" : "Play";
+  const playing = state.waveSurfer.isPlaying();
+  el.playPauseButton.textContent = playing ? "Pause" : "Play";
   setTimeReadout(time, state.duration);
   updatePlaybackPosition(time);
+  if (playing) {
+    followPlayhead(time);
+  }
 }
 
 function updatePlaybackPosition(time) {
   state.playheadTime = time;
   const duration = Math.max(state.duration, estimateDuration(state.result), 0.001);
   positionPianoPlayhead(time);
+  paintActiveNotes(time);
   setTimeReadout(time, duration);
 }
 
@@ -1935,6 +2037,7 @@ function showError(title, detail) {
 }
 
 function resetWaveform() {
+  stopPlayheadLoop();
   if (state.waveSurfer) {
     state.waveSurfer.destroy();
     state.waveSurfer = null;
