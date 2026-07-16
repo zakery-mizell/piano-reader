@@ -215,8 +215,11 @@ p {
 }
 
 .transport-button {
-  min-width: 96px;
-  padding: 0 16px;
+  min-width: 46px;
+  width: 46px;
+  padding: 0;
+  font-size: 0.9rem;
+  line-height: 1;
 }
 
 .status-panel {
@@ -342,35 +345,12 @@ p {
   align-items: start;
 }
 
-.summary-band {
+.summary-line {
   grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  overflow: hidden;
-  background: var(--line);
-}
-
-.summary-item {
-  min-width: 0;
-  padding: 16px;
-  background: var(--panel);
-}
-
-.summary-item span {
-  display: block;
-  margin-bottom: 8px;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 680;
-  text-transform: uppercase;
-}
-
-.summary-item strong {
-  display: block;
-  min-height: 1.4em;
-  overflow-wrap: anywhere;
-  font-size: 1.1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 26px;
+  padding: 0 2px;
 }
 
 .player-panel {
@@ -379,19 +359,19 @@ p {
 }
 
 .waveform-wrap {
-  min-height: 180px;
+  min-height: 84px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #121514;
 }
 
 .waveform {
-  min-height: 176px;
+  min-height: 80px;
 }
 
 .waveform-message {
   display: grid;
-  min-height: 176px;
+  min-height: 80px;
   place-items: center;
   box-sizing: border-box;
   padding: 20px;
@@ -402,13 +382,13 @@ p {
 .transport {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 58px;
-  margin-top: 12px;
+  gap: 12px;
+  min-height: 46px;
+  margin-top: 10px;
 }
 
 .time-readout {
-  min-width: 148px;
+  min-width: 118px;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -434,25 +414,6 @@ p {
 
 .piano-roll-header h2 {
   font-size: 1.15rem;
-}
-
-.zoom-control {
-  display: grid;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 0.72rem;
-  font-weight: 680;
-  text-transform: uppercase;
-}
-
-.zoom-control select {
-  min-height: 34px;
-  padding: 0 30px 0 9px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: #1d211f;
-  color: var(--text);
-  text-transform: none;
 }
 
 .piano-roll-help {
@@ -581,16 +542,6 @@ p {
   pointer-events: none;
 }
 
-.pill-row-ghost {
-  position: sticky;
-  left: 78px;
-  float: left;
-  margin-top: 9px;
-  color: rgba(170, 182, 176, 0.38);
-  font-size: 0.66rem;
-  pointer-events: none;
-}
-
 .pill {
   z-index: 1;
 }
@@ -673,23 +624,6 @@ p {
 
 .pill-handle:hover {
   background: rgba(240, 198, 108, 0.45);
-}
-
-.pill-delete {
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  width: 16px;
-  height: 16px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.45);
-  color: #ffaaa6;
-  font-size: 0.72rem;
-  line-height: 1;
 }
 
 .pill-edit-input {
@@ -942,26 +876,39 @@ p {
   }
 }
 
+.summary-editable {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 680;
+  text-transform: uppercase;
+}
+
 .summary-editable input {
-  width: 100%;
+  min-width: 130px;
   box-sizing: border-box;
-  padding: 8px 10px;
+  padding: 3px 6px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
-  color: var(--text);
-  font-size: 1.1rem;
-  font-weight: 700;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 640;
+  text-transform: none;
 }
 
 .summary-editable input:hover {
   border-color: var(--line);
+  color: var(--text);
 }
 
 .summary-editable input:focus {
   border-color: var(--accent);
-  outline: 2px solid rgba(238, 176, 78, 0.16);
+  outline: none;
   background: #111412;
+  color: var(--text);
 }
 
 .upload-collapse-toggle {
@@ -1166,4 +1113,12 @@ p {
   width: 0;
   border-left: 1.5px dashed var(--guide-color, rgba(226, 234, 230, 0.85));
   pointer-events: none;
+}
+
+.icon-button {
+  min-width: 42px;
+  width: 42px;
+  padding: 0;
+  font-size: 1.05rem;
+  line-height: 1;
 }

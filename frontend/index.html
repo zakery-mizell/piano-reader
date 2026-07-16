@@ -15,7 +15,6 @@
           <p class="eyebrow">Local solo-piano analysis</p>
           <h1>Piano Reader</h1>
         </div>
-        <div class="status-badge" id="serverBadge" data-testid="server-badge">Ready</div>
       </header>
 
       <section class="upload-panel" id="uploadPanel" aria-labelledby="uploadTitle">
@@ -96,22 +95,19 @@
       </section>
 
       <section class="results" id="results" data-testid="results-view" hidden>
-        <section class="summary-band" aria-label="Analysis summary" data-testid="summary">
-          <label class="summary-item summary-editable">
-            <span>Overall key</span>
-            <input id="overallKeyInput" type="text" data-testid="overall-key" placeholder="Unknown" maxlength="80">
+        <section class="summary-line" aria-label="Analysis summary" data-testid="summary">
+          <label class="summary-editable">Key
+            <input id="overallKeyInput" type="text" data-testid="overall-key" placeholder="unknown" maxlength="80">
           </label>
-          <label class="summary-item summary-editable">
-            <span>Form</span>
-            <input id="formInput" type="text" data-testid="form-value" placeholder="Unknown form" maxlength="80">
+          <label class="summary-editable">Form
+            <input id="formInput" type="text" data-testid="form-value" placeholder="unknown" maxlength="80">
           </label>
         </section>
 
         <div class="results-toolbar" data-testid="annotation-editor" aria-label="Corrections">
           <p class="annotation-status" id="annotationStatus" role="status" aria-live="polite">No edits yet.</p>
           <div class="annotation-actions">
-            <button class="secondary-button" id="resetAnnotationsButton" type="button" title="Restore the detected chords, scales, and sections">Reset detected</button>
-            <button class="secondary-button" id="exportAnalysisButton" type="button" data-testid="export-analysis">Export JSON</button>
+            <button class="secondary-button icon-button" id="exportAnalysisButton" type="button" data-testid="export-analysis" title="Download analysis JSON" aria-label="Download analysis JSON">⤓</button>
             <button class="primary-button" id="saveCorrectionsButton" type="button" data-testid="save-corrections">Save changes</button>
           </div>
         </div>
@@ -122,15 +118,12 @@
           </div>
 
           <div class="transport">
-            <button class="transport-button" id="playPauseButton" type="button" data-testid="play-pause" disabled>
-              Play
-            </button>
-            <output class="time-readout" id="timeReadout" data-testid="time-readout">00:00.0 / 00:00.0</output>
+            <button class="transport-button" id="playPauseButton" type="button" data-testid="play-pause" aria-label="Play" disabled>▶</button>
+            <output class="time-readout" id="timeReadout" data-testid="time-readout">00:00 / 00:00</output>
           </div>
 
-          <section class="piano-roll-panel" aria-labelledby="pianoRollTitle" data-testid="piano-roll">
+          <section class="piano-roll-panel" aria-label="Piano roll" data-testid="piano-roll">
             <div class="piano-roll-header">
-              <h2 id="pianoRollTitle">Piano roll</h2>
               <div class="piano-roll-controls">
                 <div class="button-cluster" role="group" aria-label="Add a pill">
                   <button class="small-button" id="addMelodyButton" type="button" data-testid="add-melody">+ Melody</button>
@@ -143,17 +136,8 @@
                   <input id="compactToggle" type="checkbox" data-testid="compact-toggle">
                   Compact
                 </label>
-                <label class="zoom-control" aria-label="Horizontal scale">
-                  <select id="pianoRollZoom" data-testid="piano-roll-zoom">
-                    <option value="fit">Fit song</option>
-                    <option value="12">Compact</option>
-                    <option value="24" selected>Detailed</option>
-                    <option value="40">Close</option>
-                  </select>
-                </label>
               </div>
             </div>
-            <p class="piano-roll-help" id="pianoRollHelp">No grid — nothing is quantized.</p>
             <div class="piano-roll-body">
               <div class="piano-keys-viewport" aria-hidden="true">
                 <div class="piano-keys" id="pianoKeys"></div>
@@ -206,9 +190,6 @@
               <button class="editor-apply" type="submit" title="Apply chord changes" aria-label="Apply chord changes">✓</button>
               <button class="editor-delete" id="chordDeleteButton" type="button" title="Delete chord" aria-label="Delete chord">×</button>
             </form>
-            <p class="chord-inspector-hint" id="chordInspectorHint">
-              Drag pills to move · drag edges to resize (they snap to note starts/ends) · double-click to rename or add.
-            </p>
           </section>
 
           <div class="no-piano-state" id="noPianoState" data-testid="no-piano-state" hidden>
