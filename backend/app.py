@@ -342,6 +342,45 @@ def _validate_roll_annotations(items: Any, *, duration_s: float) -> list[dict[st
     return sorted(validated, key=lambda item: (item["start_s"], item["end_s"], item["label"]))
 
 
+def _validate_notes(items: Any) -> list[dict[str, Any]]:
+    if not isinstance(items, list):
+        raise ValueError("notes must be an array")
+    if len(items) > 20000:
+        raise ValueError("notes array is unreasonably large")
+    validated: list[dict[str, Any]] = []
+    for index, item in enumerate(items):
+        if not isinstance(item, dict):
+            raise ValueError(f"note {index} must be an object")
+        pitch = item.get("pitch")
+        onset = item.get("onset_s")
+        offset = item.get("offset_s")
+        velocity = item.get("velocity", 80)
+        if not isinstance(pitch, int) or isinstance(pitch, bool) or not 0 <= pitch <= 127:
+            raise ValueError(f"note {index} has an invalid pitch")
+        if (
+            not isinstance(onset, int | float)
+            or isinstance(onset, bool)
+            or not isinstance(offset, int | float)
+            or isinstance(offset, bool)
+            or not math.isfinite(float(onset))
+            or not math.isfinite(float(offset))
+            or float(onset) < 0
+            or float(offset) <= float(onset)
+        ):
+            raise ValueError(f"note {index} has an invalid time range")
+        if not isinstance(velocity, int) or isinstance(velocity, bool) or not 1 <= velocity <= 127:
+            raise ValueError(f"note {index} has an invalid velocity")
+        validated.append(
+            {
+                "pitch": pitch,
+                "onset_s": round(float(onset), 6),
+                "offset_s": round(float(offset), 6),
+                "velocity": velocity,
+            }
+        )
+    return sorted(validated, key=lambda note: (note["onset_s"], note["pitch"], note["offset_s"]))
+
+
 def _validate_editable_text(payload: dict[str, Any], field: str, current: Any) -> str | None:
     """Editable summary text (overall key, form): absent keeps the stored value."""
     if field not in payload:
@@ -522,6 +561,7 @@ def save_analysis_annotations(analysis_id: str, payload: dict[str, Any] = Body(.
             roll_annotations = result.get("roll_annotations", [])
         overall_key = _validate_editable_text(payload, "overall_key", result.get("overall_key"))
         form = _validate_editable_text(payload, "form", result.get("form"))
+        notes = _validate_notes(payload.get("notes")) if "notes" in payload else None
     except (OSError, ValueError) as exc:
         return _json_error(422, str(exc))
 
@@ -532,7 +572,14 @@ def save_analysis_annotations(analysis_id: str, payload: dict[str, Any] = Body(.
             "melody_track": result.get("melody_track", []),
             "scale_track": result.get("scale_track", []),
         }
+    notes_edited = notes is not None and notes != result.get("notes")
+    if notes_edited and "notes" not in result["detected_timelines"]:
+        # First note edit: preserve the untouched transcription as evidence.
+        result["detected_timelines"]["notes"] = result.get("notes", [])
     saved_at = _now()
+    if notes is not None:
+        result["notes"] = notes
+        result["note_events"] = notes
     result["chord_track"] = chord_track
     result["form_sections"] = form_sections
     result["melody_track"] = melody_track
@@ -540,11 +587,12 @@ def save_analysis_annotations(analysis_id: str, payload: dict[str, Any] = Body(.
     result["roll_annotations"] = roll_annotations
     result["overall_key"] = overall_key
     result["form"] = form
+    previously_edited = isinstance(result.get("annotation_metadata"), dict) and result["annotation_metadata"].get("notes_read_only") is False
     result["annotation_metadata"] = {
         "format": "piano-reader-analysis",
         "version": 1,
         "saved_at": saved_at,
-        "notes_read_only": True,
+        "notes_read_only": not (notes_edited or previously_edited),
     }
     try:
         _write_result_atomic(job.result_path, result)

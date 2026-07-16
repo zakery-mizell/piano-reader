@@ -113,7 +113,7 @@ ANALYSIS_RESULT_SCHEMA: dict = {
                 "version": {"type": "integer", "minimum": 1},
                 "exported_at": {"type": "string"},
                 "saved_at": {"type": "number"},
-                "notes_read_only": {"const": True},
+                "notes_read_only": {"type": "boolean"},
             },
         },
         "detected_timelines": {
@@ -123,6 +123,7 @@ ANALYSIS_RESULT_SCHEMA: dict = {
                 "form_sections": {"type": "array"},
                 "melody_track": {"type": "array"},
                 "scale_track": {"type": "array"},
+                "notes": {"type": "array"},
             },
         },
         "notes": {

@@ -451,7 +451,6 @@ p {
   text-transform: uppercase;
 }
 
-.rail-melody { color: rgba(46, 166, 146, 0.85); background: #0e1413; }
 .rail-chord { color: rgba(238, 176, 78, 0.85); }
 .rail-scale { color: rgba(198, 121, 186, 0.85); background: #120f16; }
 .rail-section { color: rgba(170, 182, 176, 0.85); background: #101114; border-bottom: 1px solid #3f4844; }
@@ -548,10 +547,6 @@ p {
   background: #14100c;
 }
 
-.melody-strip {
-  bottom: 102px;
-  background: #0e1413;
-}
 
 .chord-strip {
   bottom: 68px;
@@ -597,11 +592,6 @@ p {
   touch-action: none;
 }
 
-.pill-melody {
-  --pill-bg: rgba(46, 166, 146, 0.16);
-  --pill-border: rgba(46, 166, 146, 0.6);
-  --pill-text: #9fe8da;
-}
 
 .pill-scale {
   --pill-bg: rgba(198, 121, 186, 0.16);
@@ -1030,7 +1020,8 @@ p {
   background: rgba(222, 95, 92, 0.15);
 }
 
-#annotateToggle.is-active {
+#annotateToggle.is-active,
+#noteEditToggle.is-active {
   border-color: var(--accent);
   background: rgba(238, 176, 78, 0.2);
   color: var(--accent-strong);
@@ -1043,8 +1034,12 @@ p {
   border: 1.5px dashed rgba(240, 198, 108, 0.85);
   border-radius: 4px;
   background: rgba(238, 176, 78, 0.07);
-  cursor: grab;
+  cursor: pointer;
   touch-action: none;
+}
+
+.roll-annotation.is-selected {
+  cursor: grab;
 }
 
 .roll-annotation.is-draft {

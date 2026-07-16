@@ -61,15 +61,21 @@ downloads complete, subsequent launches and every analysis are fully offline.
   adjustable. A **Compact** toggle hides pitch rows with no notes and labels every
   remaining row. **✏ Box note** draws a labeled box over any time/pitch region (e.g.
   “left hand vamp”); boxes can be renamed, moved, and deleted.
-- **Corrections:** melody, chord, scale, and section pills live in four rows pinned
+- **Corrections:** chord, scale, and section pills live in three rows pinned
   under the piano roll and share its time scale. Drag a pill to move it, drag an edge
   to resize — edges snap to detected note starts/ends, never to a grid — double-click
   it to rename (free text like `C pentatonic + b7` is fine), and double-click empty
-  row space to add. The chord inspector offers root/quality dropdowns; overall key
-  and form are edited directly in the summary band. Notes stay read-only so manual
-  corrections cannot silently rewrite the transcription evidence. **Save changes**
-  updates the local saved analysis while preserving the original detected timelines
-  for **Reset detected**.
+  row space to add. Shift-click selects a range; Cmd/Ctrl+C/V copies and pastes it at
+  the playhead. The inspector offers root/quality dropdowns for chords and
+  root/scale-kind dropdowns for scales; overall key and form are edited directly in
+  the summary line. **Save changes** updates the local saved analysis while
+  preserving the original detected timelines.
+- **Note editing:** the **♪ Edit notes** mode makes the MIDI notes themselves
+  editable — drag empty space to draw a note, drag a note to move it (vertical drag
+  re-pitches), drag an edge to resize, Delete removes it. The first time edited
+  notes are saved, the untouched transcription is preserved in
+  `detected_timelines.notes` and the analysis is marked `notes_read_only: false`,
+  so the original evidence is never silently lost.
 - **Form detection on real recordings:** the engine detects a false start (a short
   opening gesture, a silence, then a restart), finds the repeating chorus period by
   chroma self-similarity, fits an 8/12/16-bar grid to it by cross-chorus agreement

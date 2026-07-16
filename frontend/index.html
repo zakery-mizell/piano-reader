@@ -142,12 +142,12 @@
             <div class="piano-roll-header">
               <div class="piano-roll-controls">
                 <div class="button-cluster" role="group" aria-label="Add a pill">
-                  <button class="small-button" id="addMelodyButton" type="button" data-testid="add-melody">+ Melody</button>
                   <button class="small-button" id="addChordButton" type="button" data-testid="add-chord">+ Chord</button>
                   <button class="small-button" id="addScaleButton" type="button" data-testid="add-scale">+ Scale</button>
                   <button class="small-button" id="addSectionButton" type="button" data-testid="add-section">+ Section</button>
                 </div>
                 <button class="small-button" id="annotateToggle" type="button" data-testid="annotate-toggle" aria-pressed="false" title="Drag a labeled box over a region of notes">✏ Box note</button>
+                <button class="small-button" id="noteEditToggle" type="button" data-testid="note-edit-toggle" aria-pressed="false" title="Add, move, resize, or delete MIDI notes">♪ Edit notes</button>
                 <label class="compact-control" title="Hide unused pitches and label every row">
                   <input id="compactToggle" type="checkbox" data-testid="compact-toggle">
                   Compact
@@ -159,7 +159,6 @@
                 <div class="piano-keys" id="pianoKeys"></div>
               </div>
               <div class="pill-row-rail" id="pillRowRail" aria-hidden="true">
-                <span class="rail-tag rail-melody">melody</span>
                 <span class="rail-tag rail-chord">chords</span>
                 <span class="rail-tag rail-scale">scales</span>
                 <span class="rail-tag rail-section">sections</span>
@@ -172,12 +171,6 @@
                   <div class="drag-guide" id="dragGuideEnd" aria-hidden="true" hidden></div>
                   <div class="piano-roll-playhead" id="pianoRollPlayhead" aria-hidden="true"></div>
                 </div>
-                <div
-                  class="pill-strip melody-strip"
-                  id="pianoMelodyStrip"
-                  data-testid="piano-melody-strip"
-                  aria-label="Editable melody track under the piano roll"
-                ></div>
                 <div
                   class="pill-strip chord-strip"
                   id="pianoChordStrip"

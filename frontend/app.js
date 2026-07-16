@@ -145,6 +145,9 @@ const state = {
   playheadLoopActive: false,
   syncWatchdog: null,
   annotateMode: false,
+  noteEditMode: false,
+  selectedNoteIndex: null,
+  noteDrag: null,
   annotationDraft: null,
   annotationDrag: null,
   selectedAnnotationIndex: null,
@@ -153,14 +156,6 @@ const state = {
 
 // One config per editable pill row under the piano roll.
 const PILL_TRACKS = {
-  melody: {
-    field: "melody_track",
-    strip: () => el.pianoMelodyStrip,
-    rowLabel: "melody",
-    noun: "Melody note",
-    defaultLength: 1,
-    defaultLabel: "C",
-  },
   chord: {
     field: "chord_track",
     strip: () => el.pianoChordStrip,
@@ -189,10 +184,10 @@ const PILL_TRACKS = {
 
 const el = {
   addChordButton: document.querySelector("#addChordButton"),
-  addMelodyButton: document.querySelector("#addMelodyButton"),
   addScaleButton: document.querySelector("#addScaleButton"),
   addSectionButton: document.querySelector("#addSectionButton"),
   annotateToggle: document.querySelector("#annotateToggle"),
+  noteEditToggle: document.querySelector("#noteEditToggle"),
   analysisFileInput: document.querySelector("#analysisFileInput"),
   annotationStatus: document.querySelector("#annotationStatus"),
   chooseButton: document.querySelector("#chooseButton"),
@@ -233,7 +228,6 @@ const el = {
   uploadToggleLabel: document.querySelector("#uploadToggleLabel"),
   waveform: document.querySelector("#waveform"),
   exportAnalysisButton: document.querySelector("#exportAnalysisButton"),
-  pianoMelodyStrip: document.querySelector("#pianoMelodyStrip"),
   pianoChordStrip: document.querySelector("#pianoChordStrip"),
   pianoScaleStrip: document.querySelector("#pianoScaleStrip"),
   pianoSectionStrip: document.querySelector("#pianoSectionStrip"),
@@ -251,7 +245,7 @@ const el = {
 };
 
 // Everything the user can edit, captured for undo.
-const UNDO_FIELDS = ["chord_track", "melody_track", "scale_track", "form_sections", "roll_annotations", "overall_key", "form"];
+const UNDO_FIELDS = ["chord_track", "melody_track", "scale_track", "form_sections", "roll_annotations", "overall_key", "form", "notes", "note_events"];
 const UNDO_STACK_LIMIT = 50;
 
 function editSnapshot() {
@@ -432,11 +426,11 @@ function bindWorkspaceControls() {
   });
   el.saveCorrectionsButton.addEventListener("click", saveCorrectionsToLibrary);
   el.refreshSavedButton.addEventListener("click", loadSavedAnalyses);
-  el.addMelodyButton.addEventListener("click", () => addPillAt("melody", currentTime()));
   el.addChordButton.addEventListener("click", () => addPillAt("chord", currentTime()));
   el.addScaleButton.addEventListener("click", () => addPillAt("scale", currentTime()));
   el.addSectionButton.addEventListener("click", () => addPillAt("section", currentTime()));
   el.annotateToggle.addEventListener("click", () => setAnnotateMode(!state.annotateMode));
+  el.noteEditToggle.addEventListener("click", () => setNoteEditMode(!state.noteEditMode));
   el.uploadToggle.addEventListener("click", () => setUploadCollapsed(!el.uploadPanel.classList.contains("is-collapsed")));
   el.compactToggle.addEventListener("change", renderPianoRoll);
   el.pianoRollScroll.addEventListener("scroll", () => {
@@ -475,17 +469,22 @@ function bindWorkspaceControls() {
   });
   el.pianoRollCanvas.addEventListener("click", (event) => {
     const geometry = state.rollGeometry;
-    if (!geometry || state.annotateMode) {
+    if (!geometry || state.annotateMode || state.noteEditMode) {
       return;
     }
-    const rect = el.pianoRollCanvas.getBoundingClientRect();
-    const time = clamp((event.clientX - rect.left) / geometry.pixelsPerSecond, 0, geometry.duration);
-    if (state.waveSurfer) {
-      state.waveSurfer.setTime(time);
+    if (state.selectedAnnotationIndex !== null) {
+      selectAnnotation(null);
     }
-    updatePlaybackPosition(time);
+    const rect = el.pianoRollCanvas.getBoundingClientRect();
+    seekToTime((event.clientX - rect.left) / geometry.pixelsPerSecond);
   });
-  el.pianoRollCanvas.addEventListener("pointerdown", beginAnnotationDraw);
+  el.pianoRollCanvas.addEventListener("pointerdown", (event) => {
+    if (state.noteEditMode) {
+      beginNoteInteraction(event);
+      return;
+    }
+    beginAnnotationDraw(event);
+  });
   window.addEventListener("resize", debounce(renderPianoRoll, 120));
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
@@ -504,6 +503,12 @@ function bindWorkspaceControls() {
       selectPill(null);
       selectAnnotation(null);
       setAnnotateMode(false);
+      setNoteEditMode(false);
+      return;
+    }
+    if (state.noteEditMode && state.selectedNoteIndex !== null) {
+      event.preventDefault();
+      deleteSelectedNote();
       return;
     }
     if (state.selectedAnnotationIndex !== null) {
@@ -543,9 +548,174 @@ function bindWorkspaceControls() {
 
 function setAnnotateMode(active) {
   state.annotateMode = active;
+  if (active) {
+    setNoteEditMode(false);
+  }
   el.annotateToggle.classList.toggle("is-active", active);
   el.annotateToggle.setAttribute("aria-pressed", active ? "true" : "false");
-  el.pianoRollCanvas.style.cursor = active ? "cell" : "";
+  el.pianoRollCanvas.style.cursor = active ? "cell" : state.noteEditMode ? "crosshair" : "";
+}
+
+function setNoteEditMode(active) {
+  state.noteEditMode = active;
+  if (active) {
+    setAnnotateMode(false);
+  }
+  if (!active) {
+    state.selectedNoteIndex = null;
+    paintActiveNotes(state.playheadTime);
+  }
+  el.noteEditToggle.classList.toggle("is-active", active);
+  el.noteEditToggle.setAttribute("aria-pressed", active ? "true" : "false");
+  el.pianoRollCanvas.style.cursor = active ? "crosshair" : state.annotateMode ? "cell" : "";
+}
+
+function canvasNoteAt(x, y) {
+  const geometry = state.rollGeometry;
+  const pitch = state.displayedPitches[Math.floor(y / PIANO_ROW_HEIGHT)];
+  if (pitch === undefined) {
+    return -1;
+  }
+  const time = x / geometry.pixelsPerSecond;
+  const notes = getArray(state.result.notes);
+  for (let index = notes.length - 1; index >= 0; index -= 1) {
+    const note = notes[index];
+    if (Math.round(numeric(note.pitch, -1)) === pitch && numeric(note.onset_s, 0) <= time && time <= numeric(note.offset_s, 0)) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+// Note editing: drag empty space to draw a note, drag a note to move it (vertical
+// drag re-pitches), drag its edge to resize, Delete removes the selected note.
+function beginNoteInteraction(event) {
+  if (event.button !== 0 || !state.result || !state.rollGeometry || state.noteDrag) {
+    return;
+  }
+  event.preventDefault();
+  const geometry = state.rollGeometry;
+  const rect = el.pianoRollCanvas.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  const index = canvasNoteAt(x, y);
+  const notes = getArray(state.result.notes);
+  let drag;
+  if (index >= 0) {
+    const note = notes[index];
+    const onsetX = numeric(note.onset_s, 0) * geometry.pixelsPerSecond;
+    const offsetX = numeric(note.offset_s, 0) * geometry.pixelsPerSecond;
+    const mode = offsetX - x <= 5 ? "resize-end" : x - onsetX <= 5 ? "resize-start" : "move";
+    state.selectedNoteIndex = index;
+    drag = {
+      mode,
+      index,
+      originX: x,
+      originY: y,
+      origin: { ...note },
+      pending: { ...note },
+      moved: false,
+    };
+  } else {
+    const pitch = state.displayedPitches[Math.floor(y / PIANO_ROW_HEIGHT)];
+    if (pitch === undefined) {
+      return;
+    }
+    const onset = roundTime(Math.max(0, x / geometry.pixelsPerSecond));
+    drag = {
+      mode: "create",
+      originX: x,
+      originY: y,
+      pending: { pitch, onset_s: onset, offset_s: onset + 0.05, velocity: 80 },
+      moved: false,
+    };
+  }
+  state.noteDrag = drag;
+  paintActiveNotes(state.playheadTime);
+  const onMove = (moveEvent) => {
+    const mx = moveEvent.clientX - rect.left;
+    const my = moveEvent.clientY - rect.top;
+    if (Math.abs(mx - drag.originX) > 3 || Math.abs(my - drag.originY) > 3) {
+      drag.moved = true;
+    }
+    const timeDelta = (mx - drag.originX) / geometry.pixelsPerSecond;
+    if (drag.mode === "move") {
+      const rowDelta = Math.round((my - drag.originY) / PIANO_ROW_HEIGHT);
+      const originRow = state.displayedPitches.indexOf(Math.round(numeric(drag.origin.pitch, 60)));
+      const newRow = clamp(originRow + rowDelta, 0, state.displayedPitches.length - 1);
+      drag.pending.pitch = state.displayedPitches[newRow];
+      const length = drag.origin.offset_s - drag.origin.onset_s;
+      drag.pending.onset_s = Math.max(0, drag.origin.onset_s + timeDelta);
+      drag.pending.offset_s = drag.pending.onset_s + length;
+    } else if (drag.mode === "resize-end") {
+      drag.pending.offset_s = Math.max(drag.origin.onset_s + 0.05, drag.origin.offset_s + timeDelta);
+    } else if (drag.mode === "resize-start") {
+      drag.pending.onset_s = clamp(drag.origin.onset_s + timeDelta, 0, drag.origin.offset_s - 0.05);
+    } else {
+      drag.pending.offset_s = Math.max(drag.pending.onset_s + 0.05, mx / geometry.pixelsPerSecond);
+    }
+    paintActiveNotes(state.playheadTime);
+  };
+  const onUp = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    const finished = state.noteDrag;
+    state.noteDrag = null;
+    if (!finished) {
+      return;
+    }
+    if (finished.mode === "create") {
+      if (!finished.moved) {
+        state.selectedNoteIndex = null;
+        paintActiveNotes(state.playheadTime);
+        return;
+      }
+      commitNoteEdit(null, {
+        pitch: finished.pending.pitch,
+        onset_s: roundTime(finished.pending.onset_s),
+        offset_s: roundTime(finished.pending.offset_s),
+        velocity: 80,
+      }, "Note added.");
+      return;
+    }
+    if (!finished.moved) {
+      paintActiveNotes(state.playheadTime);
+      return;
+    }
+    commitNoteEdit(finished.index, {
+      ...notes[finished.index],
+      pitch: finished.pending.pitch,
+      onset_s: roundTime(finished.pending.onset_s),
+      offset_s: roundTime(finished.pending.offset_s),
+    }, "Note updated.");
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+}
+
+function commitNoteEdit(index, note, message) {
+  const notes = getArray(state.result.notes);
+  if (index === null) {
+    notes.push(note);
+  } else {
+    notes[index] = note;
+  }
+  notes.sort((left, right) => left.onset_s - right.onset_s || left.pitch - right.pitch);
+  state.result.notes = notes;
+  state.result.note_events = notes;
+  state.selectedNoteIndex = notes.indexOf(note);
+  markAnnotationsDirty(message);
+}
+
+function deleteSelectedNote() {
+  const notes = getArray(state.result.notes);
+  if (state.selectedNoteIndex === null || !notes[state.selectedNoteIndex]) {
+    return;
+  }
+  notes.splice(state.selectedNoteIndex, 1);
+  state.result.note_events = notes;
+  state.selectedNoteIndex = null;
+  markAnnotationsDirty("Note deleted.");
 }
 
 // Zoom the roll to targetPps, keeping the time under clientX stationary. Renders are
@@ -566,6 +736,15 @@ function zoomTimeline(targetPps, clientX) {
     const fresh = state.rollGeometry;
     scroll.scrollLeft = clamp(anchorTime * fresh.pixelsPerSecond - cursorX, 0, Math.max(0, fresh.width - scroll.clientWidth));
   }, 16);
+}
+
+function seekToTime(time) {
+  const geometry = state.rollGeometry;
+  const clamped = clamp(time, 0, geometry ? geometry.duration : time);
+  if (state.waveSurfer) {
+    state.waveSurfer.setTime(clamped);
+  }
+  updatePlaybackPosition(clamped);
 }
 
 function setUploadCollapsed(collapsed) {
@@ -637,7 +816,9 @@ async function startUpload(file) {
   state.result = null;
   state.selectedPill = null;
   state.selectedAnnotationIndex = null;
+  state.selectedNoteIndex = null;
   setAnnotateMode(false);
+  setNoteEditMode(false);
   el.chordInspector.hidden = true;
   window.history.replaceState({}, "", window.location.pathname);
 
@@ -857,7 +1038,9 @@ function renderResult(result, job) {
   state.duration = estimateDuration(result);
   state.selectedPill = null;
   state.selectedAnnotationIndex = null;
+  state.selectedNoteIndex = null;
   setAnnotateMode(false);
+  setNoteEditMode(false);
   el.chordInspector.hidden = true;
   captureDetectedTimelines();
   resetUndoHistory();
@@ -891,7 +1074,9 @@ function renderImportedResult(result, filename) {
   state.duration = estimateDuration(result);
   state.selectedPill = null;
   state.selectedAnnotationIndex = null;
+  state.selectedNoteIndex = null;
   setAnnotateMode(false);
+  setNoteEditMode(false);
   el.chordInspector.hidden = true;
   captureDetectedTimelines();
   resetUndoHistory();
@@ -1145,6 +1330,7 @@ async function saveCorrectionsToLibrary() {
         melody_track: melodyTrack,
         scale_track: scaleTrack,
         roll_annotations: getRollAnnotations(),
+        notes: getArray(state.result.notes),
         overall_key: state.result.overall_key ?? null,
         form: state.result.form ?? null,
       }),
@@ -1298,7 +1484,7 @@ function renderPianoRoll() {
   renderPianoKeys(pitches, compact, height);
   // The row-label rail sits in the left gutter, aligned with the sticky strips:
   // pinned to the bottom when the roll scrolls, or right under the stage when not.
-  const stripsPinned = height + 4 * CHORD_STRIP_HEIGHT > el.pianoRollScroll.clientHeight;
+  const stripsPinned = height + Object.keys(PILL_TRACKS).length * CHORD_STRIP_HEIGHT > el.pianoRollScroll.clientHeight;
   el.pillRowRail.style.bottom = stripsPinned ? "0" : "";
   el.pillRowRail.style.top = stripsPinned ? "" : `${height}px`;
   el.pianoRollScroll.scrollLeft = Math.min(previousScrollLeft, Math.max(0, width - viewportWidth));
@@ -1485,7 +1671,6 @@ function beginPillDrag(event, kind, item, block) {
 // Temporary boundary lines through the note area while a pill is dragged, so its
 // edges can be placed against the notes; they disappear on release.
 const DRAG_GUIDE_COLORS = {
-  melody: "rgba(46, 166, 146, 0.9)",
   chord: "rgba(238, 176, 78, 0.9)",
   scale: "rgba(198, 121, 186, 0.9)",
   section: "rgba(226, 234, 230, 0.85)",
@@ -1828,10 +2013,29 @@ function renderRollAnnotations(pixelsPerSecond, rowIndexByPitch) {
       box.appendChild(remove);
     }
 
-    box.addEventListener("pointerdown", (event) => beginAnnotationMove(event, annotation, box, pixelsPerSecond));
+    box.addEventListener("pointerdown", (event) => {
+      // Only a selected box is grabbable; otherwise the click passes through as a seek.
+      if (getRollAnnotations().indexOf(annotation) !== state.selectedAnnotationIndex) {
+        return;
+      }
+      beginAnnotationMove(event, annotation, box, pixelsPerSecond);
+    });
+    box.addEventListener("click", (event) => {
+      const current = getRollAnnotations().indexOf(annotation);
+      if (current === state.selectedAnnotationIndex) {
+        return;
+      }
+      event.stopPropagation();
+      seekToTime(numeric(annotation.start_s, 0) + (event.clientX - box.getBoundingClientRect().left) / pixelsPerSecond);
+    });
     box.addEventListener("dblclick", (event) => {
       event.stopPropagation();
-      startAnnotationLabelEdit(getRollAnnotations().indexOf(annotation));
+      const current = getRollAnnotations().indexOf(annotation);
+      if (current !== state.selectedAnnotationIndex) {
+        selectAnnotation(current);
+      } else {
+        startAnnotationLabelEdit(current);
+      }
     });
     el.pianoRollStage.appendChild(box);
   });
@@ -2146,6 +2350,17 @@ function bindChordInspector() {
 
   Object.keys(PILL_TRACKS).forEach((kind) => {
     const strip = PILL_TRACKS[kind].strip();
+    strip.addEventListener("click", (event) => {
+      if (event.target !== strip || !state.result) {
+        return;
+      }
+      const pixelsPerSecond = numeric(strip.dataset.pixelsPerSecond, 0);
+      if (!pixelsPerSecond) {
+        return;
+      }
+      const rect = strip.getBoundingClientRect();
+      seekToTime((event.clientX - rect.left) / pixelsPerSecond);
+    });
     strip.addEventListener("dblclick", (event) => {
       if (!state.result || event.target.closest(".pill")) {
         return;
@@ -2232,6 +2447,26 @@ function paintActiveNotes(time) {
   }
   animatePressedKeys(activePitches);
   highlightActiveChord(time);
+  if (state.noteEditMode) {
+    const notes = getArray(state.result.notes);
+    const selected = state.selectedNoteIndex !== null ? notes[state.selectedNoteIndex] : null;
+    const ghost = state.noteDrag?.pending;
+    for (const [target, style] of [[selected, "rgba(255, 255, 255, 0.95)"], [ghost, "rgba(238, 176, 78, 1)"]]) {
+      if (!target) {
+        continue;
+      }
+      const rowIndex = geometry.rowIndexByPitch.get(Math.round(numeric(target.pitch, 60)));
+      if (rowIndex === undefined) {
+        continue;
+      }
+      const x = numeric(target.onset_s, 0) * geometry.pixelsPerSecond;
+      const noteWidth = Math.max(3, (numeric(target.offset_s, 0) - numeric(target.onset_s, 0)) * geometry.pixelsPerSecond);
+      const yTop = rowIndex * PIANO_ROW_HEIGHT + 1;
+      context.strokeStyle = style;
+      context.lineWidth = 1.6;
+      context.strokeRect(x - 0.8, yTop, noteWidth + 1.6, PIANO_ROW_HEIGHT - 2);
+    }
+  }
 }
 
 function animatePressedKeys(activePitches) {

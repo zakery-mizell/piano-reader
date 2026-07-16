@@ -39,14 +39,15 @@ Required top-level fields:
 - `confidence`: 0..1 aggregate analysis confidence.
 - `no_piano`: boolean, true when the note event surface is too sparse to analyze.
 - `annotation_metadata`: optional object added by the browser's **Save JSON** action.
-  It identifies the `piano-reader-analysis` format and records its version, save/export
-  time, and that note events remained read-only. `chord_track`, `form_sections`,
-  `melody_track`, `overall_key`, and `form` contain the user's current corrections.
+  It identifies the `piano-reader-analysis` format and records its version,
+  save/export time, and whether the note events are still the untouched
+  transcription (`notes_read_only`; becomes `false` once notes are edited and
+  saved). `chord_track`, `form_sections`, `melody_track`, `scale_track`,
+  `overall_key`, `form`, and (when edited) `notes` contain the user's corrections.
 - `detected_timelines`: optional preserved copy of the model-generated `chord_track`,
-  `form_sections`, `melody_track`, and `scale_track`, created the first time corrections
-  are saved to the local library. This is the source used by **Reset detected** and is
-  not modified by later corrections. `roll_annotations` are purely user data and are
-  never reset.
+  `form_sections`, `melody_track`, and `scale_track` (created the first time
+  corrections are saved), plus `notes` — the untouched transcription — preserved the
+  first time edited notes are saved. `roll_annotations` are purely user data.
 
 Saved JSON files intentionally do not embed source audio. Opening one restores the
 piano roll, inferred details, and editable timelines without rerunning transcription;
