@@ -426,7 +426,38 @@ p {
   margin: 8px 0 10px;
 }
 
+.pill-row-rail {
+  position: absolute;
+  left: 0;
+  z-index: 4;
+  display: grid;
+  width: 54px;
+  pointer-events: none;
+}
+
+.rail-tag {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  height: 34px;
+  padding-right: 6px;
+  border-top: 1px solid #3f4844;
+  border-right: 1px solid #59625e;
+  background: #14100c;
+  font-size: 0.56rem;
+  font-weight: 720;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.rail-melody { color: rgba(46, 166, 146, 0.85); background: #0e1413; }
+.rail-chord { color: rgba(238, 176, 78, 0.85); }
+.rail-scale { color: rgba(198, 121, 186, 0.85); background: #120f16; }
+.rail-section { color: rgba(170, 182, 176, 0.85); background: #101114; border-bottom: 1px solid #3f4844; }
+
 .piano-roll-body {
+  position: relative;
   display: grid;
   grid-template-columns: 54px minmax(0, 1fr);
   min-width: 0;
@@ -535,22 +566,6 @@ p {
   bottom: 0;
   border-bottom: 1px solid #3f4844;
   background: #101114;
-}
-
-.pill-row-tag {
-  position: sticky;
-  left: 4px;
-  float: left;
-  margin-top: 8px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(10, 12, 11, 0.82);
-  color: rgba(170, 182, 176, 0.75);
-  font-size: 0.6rem;
-  font-weight: 720;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  pointer-events: none;
 }
 
 .pill {

@@ -207,6 +207,7 @@ const el = {
   overallKeyInput: document.querySelector("#overallKeyInput"),
   playPauseButton: document.querySelector("#playPauseButton"),
   pianoKeys: document.querySelector("#pianoKeys"),
+  pillRowRail: document.querySelector("#pillRowRail"),
   pianoRollCanvas: document.querySelector("#pianoRollCanvas"),
   pianoRollHighlight: document.querySelector("#pianoRollHighlight"),
   dragGuideStart: document.querySelector("#dragGuideStart"),
@@ -1270,6 +1271,11 @@ function renderPianoRoll() {
   renderRollAnnotations(pixelsPerSecond, rowIndexByPitch);
   Object.keys(PILL_TRACKS).forEach((kind) => renderPillStrip(kind, pixelsPerSecond, duration, width));
   renderPianoKeys(pitches, compact, height);
+  // The row-label rail sits in the left gutter, aligned with the sticky strips:
+  // pinned to the bottom when the roll scrolls, or right under the stage when not.
+  const stripsPinned = height + 4 * CHORD_STRIP_HEIGHT > el.pianoRollScroll.clientHeight;
+  el.pillRowRail.style.bottom = stripsPinned ? "0" : "";
+  el.pillRowRail.style.top = stripsPinned ? "" : `${height}px`;
   el.pianoRollScroll.scrollLeft = Math.min(previousScrollLeft, Math.max(0, width - viewportWidth));
   el.pianoRollScroll.scrollTop = previousScrollTop;
   el.pianoKeys.style.transform = `translateY(${-el.pianoRollScroll.scrollTop}px)`;
@@ -1359,11 +1365,6 @@ function renderPillStrip(kind, pixelsPerSecond, duration, width) {
     state.selectedPill = null;
     el.chordInspector.hidden = true;
   }
-
-  const rowTag = document.createElement("span");
-  rowTag.className = "pill-row-tag";
-  rowTag.textContent = track.rowLabel;
-  strip.appendChild(rowTag);
 
   items.forEach((item, index) => {
     const start = clamp(numeric(item.start_s, 0), 0, duration);
