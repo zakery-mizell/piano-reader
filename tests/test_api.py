@@ -223,7 +223,7 @@ def test_api_engine_catalog_and_explicit_selection(tmp_path: Path, monkeypatch: 
         monkeypatch.setenv("PIANO_READER_DATA_DIR", str(tmp_path / "api-data"))
         selected: list[str] = []
 
-        def fake_analysis(path: Path, *, engine: str) -> dict[str, Any]:
+        def fake_analysis(path: Path, *, engine: str, **_kwargs: Any) -> dict[str, Any]:
             selected.append(engine)
             result = _fake_result(Path(path))
             result["transcription_engine"] = {"name": engine, "version": "test"}
