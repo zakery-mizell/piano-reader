@@ -2,6 +2,11 @@ const POLL_INTERVAL_MS = 1200;
 const NOTE_NAMES = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 const BLACK_PITCH_CLASSES = new Set([1, 3, 6, 8, 10]);
 const PIANO_ROW_HEIGHT = 14;
+// Extra width the per-frame highlight canvas keeps beyond the viewport, so fast
+// scrolling can't outrun it between two frames.
+const HIGHLIGHT_MARGIN = 200;
+// Listening mode: seconds of upcoming notes visible above the keyboard.
+const LISTEN_LOOKAHEAD_S = 3;
 const SUPPORTED_EXTENSIONS = new Set([".m4a", ".mp3", ".wav"]);
 const SECTION_COLORS = [
   { bg: "rgba(46, 166, 146, 0.26)", border: "#2ea692", text: "#eafff9" },
@@ -143,6 +148,9 @@ const state = {
   zoomRenderFrame: null,
   playheadFrame: null,
   playheadLoopActive: false,
+  smoothClock: null,
+  listeningMode: false,
+  listeningGeometry: null,
   syncWatchdog: null,
   annotateMode: false,
   noteEditMode: false,
@@ -196,6 +204,13 @@ const el = {
   engineHelp: document.querySelector("#engineHelp"),
   engineSelect: document.querySelector("#engineSelect"),
   hintsInput: document.querySelector("#hintsInput"),
+  listenToggle: document.querySelector("#listenToggle"),
+  listeningCanvas: document.querySelector("#listeningCanvas"),
+  listeningChord: document.querySelector("#listeningChord"),
+  listeningChordBox: document.querySelector("#listeningChordBox"),
+  listeningScale: document.querySelector("#listeningScale"),
+  listeningScaleBox: document.querySelector("#listeningScaleBox"),
+  listeningView: document.querySelector("#listeningView"),
   referenceSelect: document.querySelector("#referenceSelect"),
   fileInput: document.querySelector("#fileInput"),
   formInput: document.querySelector("#formInput"),
@@ -206,6 +221,7 @@ const el = {
   pianoKeys: document.querySelector("#pianoKeys"),
   pillRowRail: document.querySelector("#pillRowRail"),
   pianoRollCanvas: document.querySelector("#pianoRollCanvas"),
+  pianoRollPanel: document.querySelector(".piano-roll-panel"),
   pianoRollHighlight: document.querySelector("#pianoRollHighlight"),
   dragGuideStart: document.querySelector("#dragGuideStart"),
   dragGuideEnd: document.querySelector("#dragGuideEnd"),
@@ -431,10 +447,12 @@ function bindWorkspaceControls() {
   el.addSectionButton.addEventListener("click", () => addPillAt("section", currentTime()));
   el.annotateToggle.addEventListener("click", () => setAnnotateMode(!state.annotateMode));
   el.noteEditToggle.addEventListener("click", () => setNoteEditMode(!state.noteEditMode));
+  el.listenToggle.addEventListener("click", () => setListeningMode(!state.listeningMode));
   el.uploadToggle.addEventListener("click", () => setUploadCollapsed(!el.uploadPanel.classList.contains("is-collapsed")));
   el.compactToggle.addEventListener("change", renderPianoRoll);
   el.pianoRollScroll.addEventListener("scroll", () => {
     el.pianoKeys.style.transform = `translateY(${-el.pianoRollScroll.scrollTop}px)`;
+    maybeShiftRollWindow();
   });
   // Pinch-to-zoom the timeline. Chromium/Firefox deliver trackpad pinches as wheel
   // events with ctrlKey set; Safari uses gesture events with a scale factor. Both
@@ -475,7 +493,9 @@ function bindWorkspaceControls() {
     if (state.selectedAnnotationIndex !== null) {
       selectAnnotation(null);
     }
-    const rect = el.pianoRollCanvas.getBoundingClientRect();
+    // Stage rect, not canvas rect: the canvas is a translated window inside the
+    // full-width stage, so only stage-relative x maps straight to time.
+    const rect = el.pianoRollStage.getBoundingClientRect();
     seekToTime((event.clientX - rect.left) / geometry.pixelsPerSecond);
   });
   el.pianoRollCanvas.addEventListener("pointerdown", (event) => {
@@ -485,7 +505,16 @@ function bindWorkspaceControls() {
     }
     beginAnnotationDraw(event);
   });
-  window.addEventListener("resize", debounce(renderPianoRoll, 120));
+  window.addEventListener(
+    "resize",
+    debounce(() => {
+      renderPianoRoll();
+      if (state.listeningMode) {
+        renderListeningView();
+        paintListeningFrame(state.playheadTime);
+      }
+    }, 120),
+  );
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       renderPianoRoll();
@@ -570,6 +599,30 @@ function setNoteEditMode(active) {
   el.pianoRollCanvas.style.cursor = active ? "crosshair" : state.annotateMode ? "cell" : "";
 }
 
+// Listening mode swaps the editable roll for a performance view: a horizontal
+// keyboard with the detected notes falling onto it, and a HUD showing only the
+// chord and scale sounding right now.
+function setListeningMode(active) {
+  state.listeningMode = active;
+  if (active) {
+    setAnnotateMode(false);
+    setNoteEditMode(false);
+  }
+  el.pianoRollPanel.classList.toggle("is-listening", active);
+  el.listeningView.hidden = !active;
+  el.listenToggle.classList.toggle("is-active", active);
+  el.listenToggle.setAttribute("aria-pressed", active ? "true" : "false");
+  if (active) {
+    renderListeningView();
+    paintListeningFrame(state.playheadTime);
+  } else {
+    state.listeningGeometry = null;
+    // The roll skipped rendering while hidden (zero-width viewport guard);
+    // rebuild it now that it is measurable again.
+    renderLanes();
+  }
+}
+
 function canvasNoteAt(x, y) {
   const geometry = state.rollGeometry;
   const pitch = state.displayedPitches[Math.floor(y / PIANO_ROW_HEIGHT)];
@@ -595,7 +648,8 @@ function beginNoteInteraction(event) {
   }
   event.preventDefault();
   const geometry = state.rollGeometry;
-  const rect = el.pianoRollCanvas.getBoundingClientRect();
+  // Stage rect, not canvas rect — the canvas is a translated window in the stage.
+  const rect = el.pianoRollStage.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
   const index = canvasNoteAt(x, y);
@@ -744,6 +798,7 @@ function seekToTime(time) {
   if (state.waveSurfer) {
     state.waveSurfer.setTime(clamped);
   }
+  resetSmoothClock();
   updatePlaybackPosition(clamped);
 }
 
@@ -1381,6 +1436,11 @@ function renderSummary(result) {
 
 function renderLanes() {
   renderPianoRoll();
+  // Keep the listening layout in step with the data (a reload or a note edit
+  // can change the sounding pitch range and the tracks the HUD reads).
+  if (state.listeningMode) {
+    renderListeningView();
+  }
   updatePlaybackPosition(currentTime());
 }
 
@@ -1398,8 +1458,9 @@ function renderPianoRoll() {
   }
   const viewportWidth = Math.max(el.pianoRollScroll.clientWidth, 480);
   // Pinch-zoomable scale; the fit width is the natural floor, scrolling covers the
-  // rest. The cap keeps the canvas backing store under browser size limits.
-  const width = Math.min(Math.max(viewportWidth, Math.ceil(duration * state.pixelsPerSecond)), 16000);
+  // rest. The stage may grow arbitrarily wide — only the windowed canvases below
+  // allocate pixels, so zoom is no longer capped by canvas size limits.
+  const width = Math.max(viewportWidth, Math.ceil(duration * state.pixelsPerSecond));
   const pixelsPerSecond = width / duration;
   // Top-to-bottom list of displayed pitches. Compact keeps only pitches that actually
   // sound; full mode shows the padded contiguous range.
@@ -1411,66 +1472,24 @@ function renderPianoRoll() {
   const previousScrollLeft = el.pianoRollScroll.scrollLeft;
   const previousScrollTop = el.pianoRollScroll.scrollTop;
 
-  canvas.width = Math.ceil(width * ratio);
+  // The canvases back only the neighborhood of the viewport, translated into
+  // place inside the full-width stage. Full-width backing stores at high zoom
+  // cost hundreds of megabytes, and clearing one every frame stalls rendering
+  // hard enough to judder every animation on the page (roll and waveform both).
+  const windowWidth = Math.min(width, viewportWidth * 3);
+  const windowStart = clamp(previousScrollLeft - viewportWidth, 0, Math.max(0, width - windowWidth));
+  const highlightWidth = Math.min(width, viewportWidth + HIGHLIGHT_MARGIN * 2);
+  canvas.width = Math.ceil(windowWidth * ratio);
   canvas.height = Math.ceil(height * ratio);
-  canvas.style.width = `${width}px`;
+  canvas.style.width = `${windowWidth}px`;
   canvas.style.height = `${height}px`;
-  el.pianoRollHighlight.width = Math.ceil(width * ratio);
+  canvas.style.transform = `translate3d(${windowStart}px, 0, 0)`;
+  el.pianoRollHighlight.width = Math.ceil(highlightWidth * ratio);
   el.pianoRollHighlight.height = Math.ceil(height * ratio);
-  el.pianoRollHighlight.style.width = `${width}px`;
+  el.pianoRollHighlight.style.width = `${highlightWidth}px`;
   el.pianoRollHighlight.style.height = `${height}px`;
   el.pianoRollStage.style.width = `${width}px`;
   el.pianoRollStage.style.height = `${height}px`;
-  const context = canvas.getContext("2d");
-  context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  context.clearRect(0, 0, width, height);
-
-  pitches.forEach((pitch, rowIndex) => {
-    const y = rowIndex * PIANO_ROW_HEIGHT;
-    context.fillStyle = BLACK_PITCH_CLASSES.has(pitch % 12) ? "#121514" : "#181c1a";
-    context.fillRect(0, y, width, PIANO_ROW_HEIGHT);
-    context.strokeStyle = pitch % 12 === 0 ? "rgba(128, 145, 138, 0.48)" : "rgba(70, 79, 75, 0.38)";
-    context.lineWidth = pitch % 12 === 0 ? 1.2 : 0.6;
-    context.beginPath();
-    context.moveTo(0, y + PIANO_ROW_HEIGHT);
-    context.lineTo(width, y + PIANO_ROW_HEIGHT);
-    context.stroke();
-  });
-
-  getFormSections().forEach((section, index) => {
-    const start = clamp(numeric(section.start_s, 0), 0, duration);
-    const end = clamp(numeric(section.end_s, start), start, duration);
-    const x = start * pixelsPerSecond;
-    const sectionWidth = Math.max(1, (end - start) * pixelsPerSecond);
-    const color = colorForSection({ key: section.label }, index);
-    context.fillStyle = color.bg.replace(/0\.\d+\)/, "0.11)");
-    context.fillRect(x, 0, sectionWidth, height);
-    context.strokeStyle = color.border;
-    context.lineWidth = 1.5;
-    context.beginPath();
-    context.moveTo(x, 0);
-    context.lineTo(x, height);
-    context.stroke();
-  });
-
-  notes.forEach((note) => {
-    const pitch = Math.round(numeric(note.pitch, 60));
-    const rowIndex = rowIndexByPitch.get(pitch);
-    if (rowIndex === undefined) {
-      return;
-    }
-    const start = clamp(numeric(note.onset_s, 0), 0, duration);
-    const end = clamp(numeric(note.offset_s, start + 0.01), start + 0.01, duration);
-    const x = start * pixelsPerSecond;
-    const noteWidth = Math.max(2, (end - start) * pixelsPerSecond);
-    const y = rowIndex * PIANO_ROW_HEIGHT + 2;
-    const velocity = clamp(numeric(note.velocity, 64) / 127, 0, 1);
-    context.fillStyle = `rgba(238, 176, 78, ${0.58 + velocity * 0.38})`;
-    context.fillRect(x, y, noteWidth, PIANO_ROW_HEIGHT - 4);
-    context.strokeStyle = "rgba(255, 231, 181, 0.72)";
-    context.lineWidth = 0.7;
-    context.strokeRect(x, y, noteWidth, PIANO_ROW_HEIGHT - 4);
-  });
 
   // Snap targets for pill drags: every detected note onset and offset. There is no
   // grid — the only meaningful time references are the notes themselves.
@@ -1478,7 +1497,19 @@ function renderPianoRoll() {
     (left, right) => left - right,
   );
   state.displayedPitches = pitches;
-  state.rollGeometry = { pixelsPerSecond, duration, rowIndexByPitch, ratio, width, height };
+  state.rollGeometry = {
+    pixelsPerSecond,
+    duration,
+    rowIndexByPitch,
+    ratio,
+    width,
+    height,
+    windowStart,
+    windowWidth,
+    highlightWidth,
+    viewportWidth,
+  };
+  drawRollWindow();
   renderRollAnnotations(pixelsPerSecond, rowIndexByPitch);
   Object.keys(PILL_TRACKS).forEach((kind) => renderPillStrip(kind, pixelsPerSecond, duration, width));
   renderPianoKeys(pitches, compact, height);
@@ -1491,6 +1522,296 @@ function renderPianoRoll() {
   el.pianoRollScroll.scrollTop = previousScrollTop;
   el.pianoKeys.style.transform = `translateY(${-el.pianoRollScroll.scrollTop}px)`;
   positionPianoPlayhead(currentTime());
+}
+
+// Paint the static roll (row shading, section washes, notes) into the windowed
+// canvas. The context is translated so all drawing stays in full-timeline
+// coordinates; anything outside the window is culled or clipped by the canvas.
+function drawRollWindow() {
+  const geometry = state.rollGeometry;
+  if (!geometry || !state.result) {
+    return;
+  }
+  const { pixelsPerSecond, duration, rowIndexByPitch, ratio, height, windowStart, windowWidth } = geometry;
+  const windowEnd = windowStart + windowWidth;
+  const context = el.pianoRollCanvas.getContext("2d");
+  context.setTransform(ratio, 0, 0, ratio, -windowStart * ratio, 0);
+  context.clearRect(windowStart, 0, windowWidth, height);
+
+  state.displayedPitches.forEach((pitch, rowIndex) => {
+    const y = rowIndex * PIANO_ROW_HEIGHT;
+    context.fillStyle = BLACK_PITCH_CLASSES.has(pitch % 12) ? "#121514" : "#181c1a";
+    context.fillRect(windowStart, y, windowWidth, PIANO_ROW_HEIGHT);
+    context.strokeStyle = pitch % 12 === 0 ? "rgba(128, 145, 138, 0.48)" : "rgba(70, 79, 75, 0.38)";
+    context.lineWidth = pitch % 12 === 0 ? 1.2 : 0.6;
+    context.beginPath();
+    context.moveTo(windowStart, y + PIANO_ROW_HEIGHT);
+    context.lineTo(windowEnd, y + PIANO_ROW_HEIGHT);
+    context.stroke();
+  });
+
+  getFormSections().forEach((section, index) => {
+    const start = clamp(numeric(section.start_s, 0), 0, duration);
+    const end = clamp(numeric(section.end_s, start), start, duration);
+    const x = start * pixelsPerSecond;
+    const sectionWidth = Math.max(1, (end - start) * pixelsPerSecond);
+    if (x > windowEnd || x + sectionWidth < windowStart) {
+      return;
+    }
+    const color = colorForSection({ key: section.label }, index);
+    context.fillStyle = color.bg.replace(/0\.\d+\)/, "0.11)");
+    context.fillRect(x, 0, sectionWidth, height);
+    context.strokeStyle = color.border;
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(x, 0);
+    context.lineTo(x, height);
+    context.stroke();
+  });
+
+  getArray(state.result.notes).forEach((note) => {
+    const pitch = Math.round(numeric(note.pitch, 60));
+    const rowIndex = rowIndexByPitch.get(pitch);
+    if (rowIndex === undefined) {
+      return;
+    }
+    const start = clamp(numeric(note.onset_s, 0), 0, duration);
+    const end = clamp(numeric(note.offset_s, start + 0.01), start + 0.01, duration);
+    const x = start * pixelsPerSecond;
+    const noteWidth = Math.max(2, (end - start) * pixelsPerSecond);
+    if (x > windowEnd || x + noteWidth < windowStart) {
+      return;
+    }
+    const y = rowIndex * PIANO_ROW_HEIGHT + 2;
+    const velocity = clamp(numeric(note.velocity, 64) / 127, 0, 1);
+    context.fillStyle = `rgba(238, 176, 78, ${0.58 + velocity * 0.38})`;
+    context.fillRect(x, y, noteWidth, PIANO_ROW_HEIGHT - 4);
+    context.strokeStyle = "rgba(255, 231, 181, 0.72)";
+    context.lineWidth = 0.7;
+    context.strokeRect(x, y, noteWidth, PIANO_ROW_HEIGHT - 4);
+  });
+}
+
+// Re-anchor the windowed canvas when the viewport nears its edge. Runs on every
+// scroll; the bounds check keeps it a no-op until half a viewport of slack is
+// left, so redraws happen every few hundred scrolled pixels, never per frame.
+function maybeShiftRollWindow() {
+  const geometry = state.rollGeometry;
+  if (!geometry || geometry.windowWidth >= geometry.width) {
+    return;
+  }
+  const scrollLeft = el.pianoRollScroll.scrollLeft;
+  const view = geometry.viewportWidth;
+  const windowEnd = geometry.windowStart + geometry.windowWidth;
+  const needLeft = geometry.windowStart > 0 && scrollLeft - geometry.windowStart < view * 0.5;
+  const needRight = windowEnd < geometry.width && windowEnd - (scrollLeft + view) < view * 0.5;
+  if (!needLeft && !needRight) {
+    return;
+  }
+  geometry.windowStart = clamp(scrollLeft - view, 0, geometry.width - geometry.windowWidth);
+  el.pianoRollCanvas.style.transform = `translate3d(${geometry.windowStart}px, 0, 0)`;
+  drawRollWindow();
+}
+
+// Size the listening view's canvas and lay out its horizontal keyboard: whole
+// octaves spanning every pitch that actually sounds, white keys sharing the
+// full width, black keys centered on the boundaries between their neighbors.
+function renderListeningView() {
+  if (!state.result || el.listeningView.hidden) {
+    state.listeningGeometry = null;
+    return;
+  }
+  const width = Math.max(el.listeningView.clientWidth, 320);
+  const height = Math.max(el.listeningView.clientHeight, 260);
+  const ratio = Math.max(1, window.devicePixelRatio || 1);
+  const canvas = el.listeningCanvas;
+  canvas.width = Math.ceil(width * ratio);
+  canvas.height = Math.ceil(height * ratio);
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+  const pitches = getArray(state.result.notes).map((note) => Math.round(numeric(note.pitch, 60)));
+  let low = pitches.length ? Math.min(...pitches) : 48;
+  let high = pitches.length ? Math.max(...pitches) : 83;
+  low = Math.max(21, Math.floor(low / 12) * 12);
+  high = Math.min(108, Math.floor(high / 12) * 12 + 11);
+  if (high - low < 24) {
+    high = Math.min(108, low + 24);
+  }
+  let whiteCount = 0;
+  for (let pitch = low; pitch <= high; pitch += 1) {
+    if (!BLACK_PITCH_CLASSES.has(pitch % 12)) {
+      whiteCount += 1;
+    }
+  }
+  const whiteWidth = width / Math.max(whiteCount, 1);
+  const keys = new Map();
+  let whiteIndex = 0;
+  for (let pitch = low; pitch <= high; pitch += 1) {
+    if (BLACK_PITCH_CLASSES.has(pitch % 12)) {
+      const blackWidth = whiteWidth * 0.62;
+      keys.set(pitch, { x: whiteIndex * whiteWidth - blackWidth / 2, width: blackWidth, black: true });
+    } else {
+      keys.set(pitch, { x: whiteIndex * whiteWidth, width: whiteWidth, black: false });
+      whiteIndex += 1;
+    }
+  }
+  const keyboardHeight = clamp(height * 0.2, 64, 110);
+  const strikeY = height - keyboardHeight;
+  // Falling bars take the color of the section containing their onset — the
+  // same palette the section pills and roll washes use. Precomputed here so
+  // the per-frame paint never searches the section list.
+  const sections = getFormSections().map((section, index) => ({
+    start: numeric(section.start_s, 0),
+    end: numeric(section.end_s, 0),
+    channels: hexToRgbChannels(colorForSection({ key: section.label }, index).border),
+  }));
+  const noteColors = getArray(state.result.notes).map((note) => {
+    const onset = numeric(note.onset_s, 0);
+    const section = sections.find((candidate) => candidate.start <= onset && onset < candidate.end);
+    return section ? section.channels : null;
+  });
+  state.listeningGeometry = {
+    width,
+    height,
+    ratio,
+    keys,
+    keyboardHeight,
+    strikeY,
+    noteColors,
+    fallSpeed: strikeY / LISTEN_LOOKAHEAD_S,
+  };
+}
+
+function hexToRgbChannels(hex) {
+  let value = String(hex).replace("#", "");
+  if (value.length === 3) {
+    value = value.split("").map((char) => char + char).join("");
+  }
+  const number = parseInt(value, 16);
+  if (Number.isNaN(number)) {
+    return null;
+  }
+  return `${(number >> 16) & 255}, ${(number >> 8) & 255}, ${number & 255}`;
+}
+
+function traceRoundedRect(context, x, y, rectWidth, rectHeight, radius) {
+  context.beginPath();
+  if (context.roundRect) {
+    context.roundRect(x, y, rectWidth, rectHeight, Math.min(radius, rectWidth / 2, rectHeight / 2));
+  } else {
+    context.rect(x, y, rectWidth, rectHeight);
+  }
+}
+
+// One frame of the falling-notes view: bars rain down so that their bottom edge
+// meets the keyboard exactly when the note sounds, sounding keys light up, and
+// the HUD flips to whichever chord/scale pill covers the current time.
+function paintListeningFrame(time) {
+  const geometry = state.listeningGeometry;
+  if (!geometry || !state.result) {
+    return;
+  }
+  const context = el.listeningCanvas.getContext("2d");
+  context.setTransform(geometry.ratio, 0, 0, geometry.ratio, 0, 0);
+  context.clearRect(0, 0, geometry.width, geometry.height);
+
+  // Faint lane guides on every C keep octaves readable while notes fall.
+  context.strokeStyle = "rgba(70, 79, 75, 0.35)";
+  context.lineWidth = 1;
+  for (const [pitch, key] of geometry.keys) {
+    if (pitch % 12 === 0) {
+      context.beginPath();
+      context.moveTo(key.x + 0.5, 0);
+      context.lineTo(key.x + 0.5, geometry.strikeY);
+      context.stroke();
+    }
+  }
+
+  const activePitches = new Set();
+  const horizon = time + LISTEN_LOOKAHEAD_S;
+  for (const [index, note] of getArray(state.result.notes).entries()) {
+    const onset = numeric(note.onset_s, 0);
+    const offset = Math.max(numeric(note.offset_s, onset), onset + 0.05);
+    if (offset <= time || onset >= horizon) {
+      continue;
+    }
+    const pitch = Math.round(numeric(note.pitch, 60));
+    const key = geometry.keys.get(pitch);
+    const sounding = onset <= time && time < offset;
+    if (sounding) {
+      activePitches.add(pitch);
+    }
+    if (!key) {
+      continue;
+    }
+    const bottom = geometry.strikeY - (onset - time) * geometry.fallSpeed;
+    const top = geometry.strikeY - (offset - time) * geometry.fallSpeed;
+    const y = Math.max(0, top);
+    const barHeight = Math.min(geometry.strikeY, bottom) - y;
+    if (barHeight <= 0) {
+      continue;
+    }
+    const velocity = clamp(numeric(note.velocity, 64) / 127, 0, 1);
+    const inset = key.black ? 1 : 2;
+    const barWidth = Math.max(1, key.width - inset * 2);
+    const channels = geometry.noteColors[index] || "238, 176, 78";
+    traceRoundedRect(context, key.x + inset, y, barWidth, barHeight, 3);
+    context.fillStyle = sounding ? `rgba(${channels}, 1)` : `rgba(${channels}, ${0.55 + velocity * 0.4})`;
+    context.fill();
+    context.strokeStyle = sounding ? "rgba(255, 250, 230, 0.95)" : "rgba(255, 255, 255, 0.35)";
+    context.lineWidth = sounding ? 1.4 : 0.7;
+    context.stroke();
+  }
+
+  // Keyboard: whites first, then blacks on top, then the strike line.
+  context.fillStyle = "#0c0e0d";
+  context.fillRect(0, geometry.strikeY, geometry.width, geometry.keyboardHeight);
+  for (const [pitch, key] of geometry.keys) {
+    if (key.black) {
+      continue;
+    }
+    context.fillStyle = activePitches.has(pitch) ? "#eeb04e" : "#e8ece8";
+    context.fillRect(key.x + 0.5, geometry.strikeY, key.width - 1, geometry.keyboardHeight);
+  }
+  context.fillStyle = "#202421";
+  context.font = "10px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "bottom";
+  for (const [pitch, key] of geometry.keys) {
+    if (!key.black && pitch % 12 === 0) {
+      context.fillText(noteName(pitch), key.x + key.width / 2, geometry.height - 4);
+    }
+  }
+  const blackHeight = geometry.keyboardHeight * 0.62;
+  for (const [pitch, key] of geometry.keys) {
+    if (!key.black) {
+      continue;
+    }
+    context.fillStyle = activePitches.has(pitch) ? "#c98f2e" : "#17191b";
+    context.fillRect(key.x, geometry.strikeY, key.width, blackHeight);
+  }
+  context.fillStyle = "#f05d5e";
+  context.fillRect(0, geometry.strikeY - 1.5, geometry.width, 2);
+
+  updateListeningHud(time);
+}
+
+// The HUD boxes exist only while something is labeled at the current time; an
+// unlabeled stretch hides the box rather than showing a placeholder.
+function updateListeningHud(time) {
+  const within = (item) => numeric(item.start_s, 0) <= time && time < numeric(item.end_s, 0);
+  const chord = timelineForKind("chord").find(within);
+  const scale = timelineForKind("scale").find(within);
+  const chordText = chord ? exactText(chord.label) : "";
+  const scaleText = scale ? exactText(scale.label) : "";
+  el.listeningChordBox.hidden = !chordText;
+  el.listeningScaleBox.hidden = !scaleText;
+  if (chordText && el.listeningChord.textContent !== chordText) {
+    el.listeningChord.textContent = chordText;
+  }
+  if (scaleText && el.listeningScale.textContent !== scaleText) {
+    el.listeningScale.textContent = scaleText;
+  }
 }
 
 function displayedPitches(notes, compact) {
@@ -2062,8 +2383,9 @@ function beginAnnotationDraw(event) {
     return;
   }
   event.preventDefault();
-  const canvas = el.pianoRollCanvas;
-  const rect = canvas.getBoundingClientRect();
+  // Stage rect, not canvas rect — the canvas is a translated window in the
+  // stage, and the ghost box is positioned in stage coordinates.
+  const rect = el.pianoRollStage.getBoundingClientRect();
   const duration = Math.max(state.duration, estimateDuration(state.result), 0.001);
   const pixelsPerSecond = rect.width / duration;
   const originX = event.clientX - rect.left;
@@ -2409,7 +2731,10 @@ function positionPianoPlayhead(time) {
   if (!geometry) {
     return;
   }
-  el.pianoRollPlayhead.style.left = `${clamp(time * geometry.pixelsPerSecond, 0, geometry.width)}px`;
+  // translate3d instead of `left`: it skips per-frame layout and keeps the
+  // line's motion on the compositor with true sub-pixel positioning.
+  const x = clamp(time * geometry.pixelsPerSecond, 0, geometry.width);
+  el.pianoRollPlayhead.style.transform = `translate3d(${x}px, 0, 0)`;
 }
 
 // Light up everything sounding at `time`: note halos on the overlay canvas, the
@@ -2420,9 +2745,22 @@ function paintActiveNotes(time) {
   if (!geometry || !canvas || !state.result) {
     return;
   }
+  // Cheap bounds check; keeps the static window fresh even when a programmatic
+  // scroll (playhead follow, zoom re-anchor) outruns its scroll event.
+  maybeShiftRollWindow();
+  // The overlay repaints every animation frame, so it only spans the viewport
+  // (plus margin) and rides along with the scroll position — per-frame raster
+  // cost stays constant no matter how far the timeline is zoomed.
+  const paintStart = clamp(
+    el.pianoRollScroll.scrollLeft - HIGHLIGHT_MARGIN,
+    0,
+    Math.max(0, geometry.width - geometry.highlightWidth),
+  );
+  const paintEnd = paintStart + geometry.highlightWidth;
+  canvas.style.transform = `translate3d(${paintStart}px, 0, 0)`;
   const context = canvas.getContext("2d");
-  context.setTransform(geometry.ratio, 0, 0, geometry.ratio, 0, 0);
-  context.clearRect(0, 0, geometry.width, geometry.height);
+  context.setTransform(geometry.ratio, 0, 0, geometry.ratio, -paintStart * geometry.ratio, 0);
+  context.clearRect(paintStart, 0, geometry.highlightWidth, geometry.height);
   const activePitches = new Set();
   for (const note of getArray(state.result.notes)) {
     const onset = numeric(note.onset_s, 0);
@@ -2438,6 +2776,9 @@ function paintActiveNotes(time) {
     }
     const x = onset * geometry.pixelsPerSecond;
     const noteWidth = Math.max(2, (offset - onset) * geometry.pixelsPerSecond);
+    if (x > paintEnd || x + noteWidth < paintStart) {
+      continue;
+    }
     const y = rowIndex * PIANO_ROW_HEIGHT + 2;
     context.fillStyle = "rgba(255, 250, 230, 0.4)";
     context.fillRect(x, y, noteWidth, PIANO_ROW_HEIGHT - 4);
@@ -2493,18 +2834,62 @@ function startPlayheadLoop() {
     return;
   }
   state.playheadLoopActive = true;
+  resetSmoothClock();
   const step = () => {
     if (!state.playheadLoopActive) {
       return;
     }
     if (state.waveSurfer) {
-      const time = state.waveSurfer.getCurrentTime();
+      const time = smoothedPlaybackTime();
       updatePlaybackPosition(time);
       followPlayhead(time);
     }
     state.playheadFrame = window.requestAnimationFrame(step);
   };
   state.playheadFrame = window.requestAnimationFrame(step);
+}
+
+// The media element's currentTime only ticks every few tens of milliseconds
+// (audio buffer granularity), so at high zoom the raw clock moves the playhead
+// several pixels per tick. Advance a private clock at the playback rate and
+// steer it toward the tick-extrapolated audio clock by slewing its *speed* a
+// few percent, never stepping its position: ticks are observed at a random
+// point within a frame, so position corrections would re-introduce jitter.
+function smoothedPlaybackTime() {
+  const waveSurfer = state.waveSurfer;
+  const raw = waveSurfer.getCurrentTime();
+  if (!waveSurfer.isPlaying()) {
+    state.smoothClock = null;
+    return raw;
+  }
+  const now = performance.now();
+  const rate = waveSurfer.getPlaybackRate?.() || 1;
+  let clock = state.smoothClock;
+  // A raw jump past any plausible tick interval means a seek — snap to it.
+  if (!clock || Math.abs(raw - clock.estimate) > 0.25) {
+    clock = { rawTime: raw, rawAt: now, frameAt: now, estimate: raw };
+    state.smoothClock = clock;
+    return raw;
+  }
+  if (raw !== clock.rawTime) {
+    clock.rawTime = raw;
+    clock.rawAt = now;
+  }
+  const frameDt = Math.min((now - clock.frameAt) / 1000, 0.25);
+  clock.frameAt = now;
+  clock.estimate += frameDt * rate;
+  const target = clock.rawTime + ((now - clock.rawAt) / 1000) * rate;
+  // Steer at most ±8% of playback speed — enough to absorb clock drift and
+  // tick-observation jitter within a few frames, far too gentle to see.
+  const maxSlew = frameDt * rate * 0.08;
+  clock.estimate += clamp((target - clock.estimate) * 0.12, -maxSlew, maxSlew);
+  // If the audio pipeline stalls (raw stops ticking), don't run ahead of it.
+  clock.estimate = Math.min(clock.estimate, target + 0.05);
+  return clock.estimate;
+}
+
+function resetSmoothClock() {
+  state.smoothClock = null;
 }
 
 function stopPlayheadLoop() {
@@ -2517,7 +2902,7 @@ function stopPlayheadLoop() {
 
 function followPlayhead(time) {
   const geometry = state.rollGeometry;
-  if (!geometry) {
+  if (!geometry || state.listeningMode) {
     return;
   }
   const scroll = el.pianoRollScroll;
@@ -2569,9 +2954,15 @@ function loadWaveform(audioUrl) {
   // timeupdate comes from the media element itself and keeps firing when the tab is
   // hidden (rAF pauses there), so the roll can never drift from the audio.
   waveSurfer.on("timeupdate", syncPlaybackUi);
-  waveSurfer.on("seeking", syncPlaybackUi);
-  waveSurfer.on("interaction", syncPlaybackUi);
-  waveSurfer.on("click", syncPlaybackUi);
+  // Seeks smaller than the snap threshold in smoothedPlaybackTime would be
+  // masked by its monotonic clamp — drop the anchor explicitly on every seek.
+  const seekSync = () => {
+    resetSmoothClock();
+    syncPlaybackUi();
+  };
+  waveSurfer.on("seeking", seekSync);
+  waveSurfer.on("interaction", seekSync);
+  waveSurfer.on("click", seekSync);
   // While the waveform cursor is being dragged the seek has not landed yet; follow
   // the drag position live so the roll playhead and highlights move with the cursor.
   waveSurfer.on("drag", (relativeX) => {
@@ -2608,7 +2999,10 @@ function syncPlaybackUi() {
   if (!state.waveSurfer) {
     return;
   }
-  const time = state.waveSurfer.getCurrentTime();
+  // While playing, read through the smoothed clock — the raw media clock lags
+  // the extrapolated playhead by up to a tick, and painting the raw value here
+  // (timeupdate fires every ~250 ms) would hop the line backwards.
+  const time = smoothedPlaybackTime();
   const duration = state.waveSurfer.getDuration() || state.duration;
   state.duration = duration || state.duration;
   const playing = state.waveSurfer.isPlaying();
@@ -2624,8 +3018,12 @@ function syncPlaybackUi() {
 function updatePlaybackPosition(time) {
   state.playheadTime = time;
   const duration = Math.max(state.duration, estimateDuration(state.result), 0.001);
-  positionPianoPlayhead(time);
-  paintActiveNotes(time);
+  if (state.listeningMode) {
+    paintListeningFrame(time);
+  } else {
+    positionPianoPlayhead(time);
+    paintActiveNotes(time);
+  }
   setTimeReadout(time, duration);
 }
 

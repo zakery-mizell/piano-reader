@@ -704,6 +704,8 @@ p {
   width: 2px;
   background: #f05d5e;
   pointer-events: none;
+  /* Moved every animation frame via translate3d; keep it on its own layer. */
+  will-change: transform;
 }
 
 #pianoRollHighlight {
@@ -712,6 +714,8 @@ p {
   left: 0;
   z-index: 1;
   pointer-events: none;
+  /* Repositioned every animation frame via translate3d; keep it on its own layer. */
+  will-change: transform;
 }
 
 
@@ -1021,10 +1025,82 @@ p {
 }
 
 #annotateToggle.is-active,
-#noteEditToggle.is-active {
+#noteEditToggle.is-active,
+#listenToggle.is-active {
   border-color: var(--accent);
   background: rgba(238, 176, 78, 0.2);
   color: var(--accent-strong);
+}
+
+/* Listening mode: the editor is swapped for a falling-notes view, so every
+   editing control disappears with it. */
+.listen-toggle {
+  margin-left: auto;
+}
+
+.piano-roll-panel.is-listening .piano-roll-body,
+.piano-roll-panel.is-listening .button-cluster,
+.piano-roll-panel.is-listening #annotateToggle,
+.piano-roll-panel.is-listening #noteEditToggle,
+.piano-roll-panel.is-listening .compact-control,
+.piano-roll-panel.is-listening .chord-inspector {
+  display: none;
+}
+
+.listening-view {
+  position: relative;
+  height: min(560px, 62vh);
+  min-height: 260px;
+  overflow: hidden;
+  border: 1px solid rgba(58, 66, 63, 0.7);
+  border-radius: 6px;
+  background: #101312;
+}
+
+#listeningCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.listening-hud {
+  position: absolute;
+  top: 14px;
+  /* Comfortably in from the right edge, chord stacked over scale so one box
+     changing width never nudges the other sideways. */
+  right: clamp(20px, 6%, 72px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.hud-box {
+  min-width: 108px;
+  padding: 7px 16px 9px;
+  border: 1px solid rgba(128, 145, 138, 0.35);
+  border-radius: 10px;
+  background: rgba(16, 19, 18, 0.84);
+  text-align: center;
+  backdrop-filter: blur(4px);
+}
+
+.hud-label {
+  display: block;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8a978f;
+}
+
+.hud-value {
+  display: block;
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--accent-strong, #fff5dc);
+  font-variant-numeric: tabular-nums;
 }
 
 .roll-annotation {

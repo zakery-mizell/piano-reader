@@ -152,6 +152,7 @@
                   <input id="compactToggle" type="checkbox" data-testid="compact-toggle">
                   Compact
                 </label>
+                <button class="small-button listen-toggle" id="listenToggle" type="button" data-testid="listen-toggle" aria-pressed="false" title="Falling notes over a horizontal keyboard, with the current chord and scale">♫ Listen</button>
               </div>
             </div>
             <div class="piano-roll-body">
@@ -190,6 +191,19 @@
                   aria-label="Editable section track under the piano roll"
                 ></div>
               </div>
+            </div>
+            <div class="listening-view" id="listeningView" data-testid="listening-view" hidden>
+              <div class="listening-hud" aria-live="polite">
+                <div class="hud-box" id="listeningChordBox" hidden>
+                  <span class="hud-label">Chord</span>
+                  <span class="hud-value" id="listeningChord" data-testid="listening-chord">—</span>
+                </div>
+                <div class="hud-box" id="listeningScaleBox" hidden>
+                  <span class="hud-label">Scale</span>
+                  <span class="hud-value" id="listeningScale" data-testid="listening-scale">—</span>
+                </div>
+              </div>
+              <canvas id="listeningCanvas" aria-label="Notes falling toward a horizontal piano keyboard"></canvas>
             </div>
             <form class="chord-inspector" id="chordInspector" data-testid="chord-inspector" hidden>
               <span class="chord-inspector-title" id="chordInspectorTitle">Chord</span>
