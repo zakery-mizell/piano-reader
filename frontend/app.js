@@ -1434,6 +1434,29 @@ function renderSummary(result) {
   el.formInput.value = exactText(result.form || "");
 }
 
+// Resize a canvas only when its size actually changed. Assigning canvas.width
+// always reallocates the backing store (tens of MB at retina, freed lazily by
+// the browser), so unconditional assignment on every edit/zoom/mode-switch
+// churns native memory hard enough to crash the tab in long editing sessions.
+function sizeCanvas(canvas, cssWidth, cssHeight, ratio) {
+  const deviceWidth = Math.ceil(cssWidth * ratio);
+  const deviceHeight = Math.ceil(cssHeight * ratio);
+  if (canvas.width !== deviceWidth) {
+    canvas.width = deviceWidth;
+  }
+  if (canvas.height !== deviceHeight) {
+    canvas.height = deviceHeight;
+  }
+  const styleWidth = `${cssWidth}px`;
+  const styleHeight = `${cssHeight}px`;
+  if (canvas.style.width !== styleWidth) {
+    canvas.style.width = styleWidth;
+  }
+  if (canvas.style.height !== styleHeight) {
+    canvas.style.height = styleHeight;
+  }
+}
+
 function renderLanes() {
   renderPianoRoll();
   // Keep the listening layout in step with the data (a reload or a note edit
@@ -1479,15 +1502,9 @@ function renderPianoRoll() {
   const windowWidth = Math.min(width, viewportWidth * 3);
   const windowStart = clamp(previousScrollLeft - viewportWidth, 0, Math.max(0, width - windowWidth));
   const highlightWidth = Math.min(width, viewportWidth + HIGHLIGHT_MARGIN * 2);
-  canvas.width = Math.ceil(windowWidth * ratio);
-  canvas.height = Math.ceil(height * ratio);
-  canvas.style.width = `${windowWidth}px`;
-  canvas.style.height = `${height}px`;
+  sizeCanvas(canvas, windowWidth, height, ratio);
   canvas.style.transform = `translate3d(${windowStart}px, 0, 0)`;
-  el.pianoRollHighlight.width = Math.ceil(highlightWidth * ratio);
-  el.pianoRollHighlight.height = Math.ceil(height * ratio);
-  el.pianoRollHighlight.style.width = `${highlightWidth}px`;
-  el.pianoRollHighlight.style.height = `${height}px`;
+  sizeCanvas(el.pianoRollHighlight, highlightWidth, height, ratio);
   el.pianoRollStage.style.width = `${width}px`;
   el.pianoRollStage.style.height = `${height}px`;
 
@@ -1624,11 +1641,7 @@ function renderListeningView() {
   const width = Math.max(el.listeningView.clientWidth, 320);
   const height = Math.max(el.listeningView.clientHeight, 260);
   const ratio = Math.max(1, window.devicePixelRatio || 1);
-  const canvas = el.listeningCanvas;
-  canvas.width = Math.ceil(width * ratio);
-  canvas.height = Math.ceil(height * ratio);
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
+  sizeCanvas(el.listeningCanvas, width, height, ratio);
   const pitches = getArray(state.result.notes).map((note) => Math.round(numeric(note.pitch, 60)));
   let low = pitches.length ? Math.min(...pitches) : 48;
   let high = pitches.length ? Math.max(...pitches) : 83;
@@ -3088,17 +3101,31 @@ function getRollAnnotations() {
   return Array.isArray(state.result?.roll_annotations) ? state.result.roll_annotations : [];
 }
 
+// Called on every playback frame — plain loops, no per-call allocations.
 function estimateDuration(result) {
   if (!result) {
     return 0;
   }
-  const sectionEnd = Math.max(0, ...getArray(result.sections).map((section) => numeric(section.end_s, 0)));
-  const formEnd = Math.max(0, ...getArray(result.form_sections).map((section) => numeric(section.end_s, 0)));
-  const noteEnd = Math.max(0, ...getArray(result.notes).map((note) => numeric(note.offset_s, 0)));
-  const chordEnd = Math.max(0, ...getArray(result.chords).map((chord) => numeric(chord.end_s, 0)));
-  const chordTrackEnd = Math.max(0, ...getArray(result.chord_track).map((chord) => numeric(chord.end_s, 0)));
-  const melodyEnd = Math.max(0, ...getArray(result.melody_track).map((item) => numeric(item.end_s, 0)));
-  return Math.max(sectionEnd, formEnd, noteEnd, chordEnd, chordTrackEnd, melodyEnd);
+  let end = 0;
+  for (const section of getArray(result.sections)) {
+    end = Math.max(end, numeric(section.end_s, 0));
+  }
+  for (const section of getArray(result.form_sections)) {
+    end = Math.max(end, numeric(section.end_s, 0));
+  }
+  for (const note of getArray(result.notes)) {
+    end = Math.max(end, numeric(note.offset_s, 0));
+  }
+  for (const chord of getArray(result.chords)) {
+    end = Math.max(end, numeric(chord.end_s, 0));
+  }
+  for (const chord of getArray(result.chord_track)) {
+    end = Math.max(end, numeric(chord.end_s, 0));
+  }
+  for (const item of getArray(result.melody_track)) {
+    end = Math.max(end, numeric(item.end_s, 0));
+  }
+  return end;
 }
 
 function getArray(value) {
