@@ -80,6 +80,20 @@ def test_frontend_exposes_contract_state_hooks() -> None:
         assert fragment in frontend_text
 
 
+def test_listening_play_keys_is_wired_and_tuned() -> None:
+    index = (FRONTEND_ROOT / "index.html").read_text()
+    app_js = (FRONTEND_ROOT / "app.js").read_text()
+    assert 'data-testid="play-keys-toggle"' in index
+    for fragment in [
+        "setPlayKeysMode",
+        "tuning_offset_cents",
+        "createPeriodicWave",
+        "keyFrequency",
+        "keyPitchAtPoint",
+    ]:
+        assert fragment in app_js
+
+
 def test_frontend_javascript_is_syntactically_valid() -> None:
     completed = subprocess.run(
         ["node", "--check", str(FRONTEND_ROOT / "app.js")],

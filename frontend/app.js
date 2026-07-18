@@ -151,6 +151,7 @@ const state = {
   smoothClock: null,
   listeningMode: false,
   listeningGeometry: null,
+  playKeysMode: false,
   syncWatchdog: null,
   annotateMode: false,
   noteEditMode: false,
@@ -211,6 +212,7 @@ const el = {
   listeningScale: document.querySelector("#listeningScale"),
   listeningScaleBox: document.querySelector("#listeningScaleBox"),
   listeningView: document.querySelector("#listeningView"),
+  playKeysToggle: document.querySelector("#playKeysToggle"),
   referenceSelect: document.querySelector("#referenceSelect"),
   fileInput: document.querySelector("#fileInput"),
   formInput: document.querySelector("#formInput"),
@@ -448,6 +450,12 @@ function bindWorkspaceControls() {
   el.annotateToggle.addEventListener("click", () => setAnnotateMode(!state.annotateMode));
   el.noteEditToggle.addEventListener("click", () => setNoteEditMode(!state.noteEditMode));
   el.listenToggle.addEventListener("click", () => setListeningMode(!state.listeningMode));
+  el.playKeysToggle.addEventListener("click", () => setPlayKeysMode(!state.playKeysMode));
+  el.listeningCanvas.addEventListener("pointerdown", beginKeyPress);
+  el.listeningCanvas.addEventListener("pointermove", moveKeyPress);
+  el.listeningCanvas.addEventListener("pointerup", endKeyPress);
+  el.listeningCanvas.addEventListener("pointercancel", endKeyPress);
+  window.addEventListener("blur", releaseAllPlayedKeys);
   el.uploadToggle.addEventListener("click", () => setUploadCollapsed(!el.uploadPanel.classList.contains("is-collapsed")));
   el.compactToggle.addEventListener("change", renderPianoRoll);
   el.pianoRollScroll.addEventListener("scroll", () => {
@@ -613,14 +621,36 @@ function setListeningMode(active) {
   el.listenToggle.classList.toggle("is-active", active);
   el.listenToggle.setAttribute("aria-pressed", active ? "true" : "false");
   if (active) {
+    updatePlayKeysTitle();
     renderListeningView();
     paintListeningFrame(state.playheadTime);
   } else {
+    releaseAllPlayedKeys();
     state.listeningGeometry = null;
     // The roll skipped rendering while hidden (zero-width viewport guard);
     // rebuild it now that it is measurable again.
     renderLanes();
   }
+}
+
+// Play-keys mode makes the listening keyboard playable: presses synthesize a
+// piano-like tone at the pitch this recording actually uses, so a played key can
+// be checked by ear against the audio and the transcribed MIDI.
+function setPlayKeysMode(active) {
+  state.playKeysMode = active;
+  if (!active) {
+    releaseAllPlayedKeys();
+  }
+  el.playKeysToggle.classList.toggle("is-active", active);
+  el.playKeysToggle.setAttribute("aria-pressed", active ? "true" : "false");
+  el.listeningCanvas.style.cursor = active ? "pointer" : "";
+  updatePlayKeysTitle();
+}
+
+function updatePlayKeysTitle() {
+  const cents = keyTuningCents();
+  const tuned = cents ? ` (tuned ${cents > 0 ? "+" : ""}${cents.toFixed(1)}¢ to match this recording)` : "";
+  el.playKeysToggle.title = `Click the on-screen keys to hear piano notes${tuned}`;
 }
 
 function canvasNoteAt(x, y) {
@@ -1689,6 +1719,7 @@ function renderListeningView() {
     ratio,
     keys,
     keyboardHeight,
+    blackHeight: keyboardHeight * 0.62,
     strikeY,
     noteColors,
     fallSpeed: strikeY / LISTEN_LOOKAHEAD_S,
@@ -1783,7 +1814,7 @@ function paintListeningFrame(time) {
     if (key.black) {
       continue;
     }
-    context.fillStyle = activePitches.has(pitch) ? "#eeb04e" : "#e8ece8";
+    context.fillStyle = keySynth.voices.has(pitch) ? "#ef7a6d" : activePitches.has(pitch) ? "#eeb04e" : "#e8ece8";
     context.fillRect(key.x + 0.5, geometry.strikeY, key.width - 1, geometry.keyboardHeight);
   }
   context.fillStyle = "#202421";
@@ -1795,13 +1826,12 @@ function paintListeningFrame(time) {
       context.fillText(noteName(pitch), key.x + key.width / 2, geometry.height - 4);
     }
   }
-  const blackHeight = geometry.keyboardHeight * 0.62;
   for (const [pitch, key] of geometry.keys) {
     if (!key.black) {
       continue;
     }
-    context.fillStyle = activePitches.has(pitch) ? "#c98f2e" : "#17191b";
-    context.fillRect(key.x, geometry.strikeY, key.width, blackHeight);
+    context.fillStyle = keySynth.voices.has(pitch) ? "#b8544f" : activePitches.has(pitch) ? "#c98f2e" : "#17191b";
+    context.fillRect(key.x, geometry.strikeY, key.width, geometry.blackHeight);
   }
   context.fillStyle = "#f05d5e";
   context.fillRect(0, geometry.strikeY - 1.5, geometry.width, 2);
@@ -1825,6 +1855,214 @@ function updateListeningHud(time) {
   if (scaleText && el.listeningScale.textContent !== scaleText) {
     el.listeningScale.textContent = scaleText;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Play-keys synth: Web Audio voices for the listening keyboard. Lives outside
+// `state` because these are audio-graph handles, not renderable UI state.
+const keySynth = {
+  context: null,
+  master: null,
+  wave: null,
+  voices: new Map(), // pitch -> { oscillator, gain }
+  pointers: new Map(), // pointerId -> pitch currently held by that pointer
+};
+const PLAY_KEYS_MAX_VOICES = 16;
+
+function ensureKeySynth() {
+  if (!keySynth.context) {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) {
+      return null;
+    }
+    const context = new Context();
+    const master = context.createGain();
+    master.gain.value = 0.6;
+    // Soft limiter so a handful of held keys sums without clipping.
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -12;
+    limiter.knee.value = 24;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.18;
+    master.connect(limiter);
+    limiter.connect(context.destination);
+    // Harmonic recipe for a struck string: dominant fundamental with quickly
+    // fading upper partials — bright enough to place by ear, no synth buzz.
+    const partials = [0, 1, 0.5, 0.32, 0.18, 0.09, 0.06, 0.035, 0.02];
+    keySynth.wave = context.createPeriodicWave(new Float32Array(partials.length), Float32Array.from(partials));
+    keySynth.context = context;
+    keySynth.master = master;
+  }
+  if (keySynth.context.state === "suspended") {
+    keySynth.context.resume();
+  }
+  return keySynth.context;
+}
+
+// The pipeline stores librosa's estimate of how far the recording sits from
+// A440 (positive = sharp), so shifting the synth by the same signed amount
+// lands played keys on the recording's actual pitch.
+function keyTuningCents() {
+  const cents = Number(state.result?.tuning_offset_cents);
+  return Number.isFinite(cents) ? clamp(cents, -100, 100) : 0;
+}
+
+function keyFrequency(pitch) {
+  return 440 * 2 ** ((pitch - 69) / 12 + keyTuningCents() / 1200);
+}
+
+function startKeyVoice(pitch) {
+  const context = ensureKeySynth();
+  if (!context) {
+    return;
+  }
+  stopKeyVoice(pitch, true);
+  if (keySynth.voices.size >= PLAY_KEYS_MAX_VOICES) {
+    stopKeyVoice(keySynth.voices.keys().next().value, true);
+  }
+  const now = context.currentTime;
+  const frequency = keyFrequency(pitch);
+  const oscillator = context.createOscillator();
+  oscillator.setPeriodicWave(keySynth.wave);
+  oscillator.frequency.value = frequency;
+  // Hammer brightness fades as the note rings, like felt on string.
+  const filter = context.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.Q.value = 0.5;
+  filter.frequency.setValueAtTime(clamp(frequency * 9, 900, 9000), now);
+  filter.frequency.exponentialRampToValueAtTime(clamp(frequency * 2.5, 700, 9000), now + 1.6);
+  const gain = context.createGain();
+  // Treble keys slightly softer, and shorter, the way shorter strings ring.
+  const peak = 0.45 * (1 - clamp((pitch - 21) / 174, 0, 0.35));
+  const decay = clamp(6 - (pitch - 21) * 0.045, 1.5, 6);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(peak, now + 0.004);
+  gain.gain.exponentialRampToValueAtTime(peak * 0.28, now + 0.55);
+  gain.gain.exponentialRampToValueAtTime(0.0008, now + decay);
+  oscillator.connect(filter);
+  filter.connect(gain);
+  gain.connect(keySynth.master);
+  oscillator.start(now);
+  oscillator.stop(now + decay + 0.1);
+  const voice = { oscillator, gain };
+  oscillator.onended = () => {
+    gain.disconnect();
+    if (keySynth.voices.get(pitch) === voice) {
+      keySynth.voices.delete(pitch);
+      paintListeningFrame(state.playheadTime);
+    }
+  };
+  keySynth.voices.set(pitch, voice);
+}
+
+function stopKeyVoice(pitch, immediate = false) {
+  const voice = keySynth.voices.get(pitch);
+  if (!voice) {
+    return;
+  }
+  keySynth.voices.delete(pitch);
+  const now = keySynth.context.currentTime;
+  const release = immediate ? 0.02 : 0.18; // damper settling onto the string
+  voice.gain.gain.cancelScheduledValues(now);
+  voice.gain.gain.setValueAtTime(Math.max(voice.gain.gain.value, 0.0001), now);
+  voice.gain.gain.exponentialRampToValueAtTime(0.0001, now + release);
+  voice.oscillator.onended = () => voice.gain.disconnect();
+  voice.oscillator.stop(now + release + 0.05);
+}
+
+function releaseAllPlayedKeys() {
+  keySynth.pointers.clear();
+  for (const pitch of [...keySynth.voices.keys()]) {
+    stopKeyVoice(pitch);
+  }
+  if (state.listeningGeometry) {
+    paintListeningFrame(state.playheadTime);
+  }
+}
+
+// Map a pointer position to the key under it. Black keys sit on top of the
+// whites, so they win while the press is within their shorter height.
+function keyPitchAtPoint(event) {
+  const geometry = state.listeningGeometry;
+  if (!geometry) {
+    return null;
+  }
+  const rect = el.listeningCanvas.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  if (y < geometry.strikeY || y > geometry.height) {
+    return null;
+  }
+  if (y <= geometry.strikeY + geometry.blackHeight) {
+    for (const [pitch, key] of geometry.keys) {
+      if (key.black && x >= key.x && x <= key.x + key.width) {
+        return pitch;
+      }
+    }
+  }
+  for (const [pitch, key] of geometry.keys) {
+    if (!key.black && x >= key.x && x < key.x + key.width) {
+      return pitch;
+    }
+  }
+  return null;
+}
+
+function beginKeyPress(event) {
+  if (!state.playKeysMode || event.button > 0) {
+    return;
+  }
+  const pitch = keyPitchAtPoint(event);
+  if (pitch === null) {
+    return;
+  }
+  event.preventDefault();
+  el.listeningCanvas.setPointerCapture?.(event.pointerId);
+  keySynth.pointers.set(event.pointerId, pitch);
+  startKeyVoice(pitch);
+  paintListeningFrame(state.playheadTime);
+}
+
+// Dragging a held pointer across the keyboard slides between notes.
+function moveKeyPress(event) {
+  if (!keySynth.pointers.has(event.pointerId)) {
+    return;
+  }
+  const previous = keySynth.pointers.get(event.pointerId);
+  const pitch = keyPitchAtPoint(event);
+  if (pitch === previous) {
+    return;
+  }
+  releasePointerPitch(event.pointerId);
+  if (pitch !== null) {
+    keySynth.pointers.set(event.pointerId, pitch);
+    startKeyVoice(pitch);
+  }
+  paintListeningFrame(state.playheadTime);
+}
+
+function endKeyPress(event) {
+  if (!keySynth.pointers.has(event.pointerId)) {
+    return;
+  }
+  releasePointerPitch(event.pointerId);
+  paintListeningFrame(state.playheadTime);
+}
+
+// Stop a pointer's note unless another pointer still holds the same key.
+function releasePointerPitch(pointerId) {
+  const pitch = keySynth.pointers.get(pointerId);
+  keySynth.pointers.delete(pointerId);
+  if (pitch === undefined) {
+    return;
+  }
+  for (const held of keySynth.pointers.values()) {
+    if (held === pitch) {
+      return;
+    }
+  }
+  stopKeyVoice(pitch);
 }
 
 function displayedPitches(notes, compact) {
@@ -3059,6 +3297,7 @@ function showError(title, detail) {
 
 function resetWaveform() {
   stopPlayheadLoop();
+  releaseAllPlayedKeys();
   if (state.syncWatchdog) {
     window.clearInterval(state.syncWatchdog);
     state.syncWatchdog = null;
@@ -3245,6 +3484,15 @@ function exposeDebugSurface() {
     }),
     getWaveformReady: () => Boolean(state.waveSurfer && state.duration),
     renderPianoRoll,
+    playKeys: {
+      setMode: setPlayKeysMode,
+      getMode: () => state.playKeysMode,
+      tuningCents: keyTuningCents,
+      frequencyForPitch: keyFrequency,
+      heldPitches: () => [...keySynth.voices.keys()],
+      press: startKeyVoice,
+      release: (pitch) => stopKeyVoice(pitch),
+    },
   };
 }
 

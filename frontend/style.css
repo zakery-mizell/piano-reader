@@ -1026,7 +1026,8 @@ p {
 
 #annotateToggle.is-active,
 #noteEditToggle.is-active,
-#listenToggle.is-active {
+#listenToggle.is-active,
+#playKeysToggle.is-active {
   border-color: var(--accent);
   background: rgba(238, 176, 78, 0.2);
   color: var(--accent-strong);
@@ -1045,6 +1046,16 @@ p {
 .piano-roll-panel.is-listening .compact-control,
 .piano-roll-panel.is-listening .chord-inspector {
   display: none;
+}
+
+/* The playable-keyboard toggle only means something while the horizontal
+   keyboard is on screen, so it rides along with listening mode. */
+.play-keys-toggle {
+  display: none;
+}
+
+.piano-roll-panel.is-listening .play-keys-toggle {
+  display: inline-block;
 }
 
 .listening-view {
