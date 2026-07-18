@@ -609,10 +609,30 @@ p {
   z-index: 1;
 }
 
+/* A label wider than its pill escapes as a solid chip anchored to the pill's
+   left edge; solid background keeps it readable over neighboring pills, and
+   hover raises it above any chip it collides with. */
+.pill.has-long-label {
+  overflow: visible;
+  justify-content: flex-start;
+  z-index: 2;
+}
+
+.pill.has-long-label:hover {
+  z-index: 4;
+}
+
+.pill.has-long-label .pill-label {
+  padding: 1px 6px;
+  border: 1px solid var(--pill-border);
+  border-radius: 3px;
+  background: #171a19;
+}
+
 .pill.is-dragging {
   cursor: grabbing;
   opacity: 0.9;
-  z-index: 2;
+  z-index: 5;
 }
 
 /* Labels show in full: a label longer than its pill overflows past the edge
@@ -1141,6 +1161,8 @@ p {
   z-index: 3;
 }
 
+/* Positioned by placeAnnotationLabel to the spot covering the fewest notes;
+   the default top/left is only the pre-measurement starting point. */
 .roll-annotation-label {
   position: absolute;
   top: -21px;
@@ -1154,24 +1176,6 @@ p {
   font-weight: 720;
   white-space: nowrap;
   pointer-events: none;
-}
-
-.roll-annotation-label::after {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: 8px;
-  width: 1.5px;
-  height: 4px;
-  background: rgba(240, 198, 108, 0.85);
-}
-
-.roll-annotation-label.is-below {
-  top: calc(100% + 5px);
-}
-
-.roll-annotation-label.is-below::after {
-  top: -5px;
 }
 
 .roll-annotation-delete {

@@ -2436,6 +2436,16 @@ function renderPillStrip(kind, pixelsPerSecond, duration, width) {
     });
     strip.appendChild(block);
   });
+
+  // A label wider than its pill pops out as a solid chip extending past the
+  // pill's edge, so the whole text stays readable; hovering raises a chip
+  // above any neighbor it overlaps.
+  for (const block of strip.querySelectorAll(".pill")) {
+    const label = block.querySelector(".pill-label");
+    if (label && label.scrollWidth > block.clientWidth - 2) {
+      block.classList.add("has-long-label");
+    }
+  }
 }
 
 function beginPillDrag(event, kind, item, block) {
@@ -2807,11 +2817,6 @@ function renderRollAnnotations(pixelsPerSecond, rowIndexByPitch) {
     const label = document.createElement("span");
     label.className = "roll-annotation-label";
     label.textContent = exactText(annotation.label);
-    // The label hangs above the box on a short leader line; boxes at the very top of
-    // the roll get the label below instead so it stays visible.
-    if (topRow * PIANO_ROW_HEIGHT < 22) {
-      label.classList.add("is-below");
-    }
     box.appendChild(label);
 
     if (index === state.selectedAnnotationIndex) {
@@ -2855,7 +2860,63 @@ function renderRollAnnotations(pixelsPerSecond, rowIndexByPitch) {
       startAnnotationLabelEdit(current);
     });
     el.pianoRollStage.appendChild(box);
+    placeAnnotationLabel(label, box, pixelsPerSecond, rowIndexByPitch);
   });
+}
+
+// Put a box note's label where it hides the least music: try above, below,
+// then beside the box, and take the first spot covering zero MIDI notes (or
+// the least-covering one). Inside the box is the last resort.
+function placeAnnotationLabel(label, box, pixelsPerSecond, rowIndexByPitch) {
+  const boxLeft = parseFloat(box.style.left);
+  const boxTop = parseFloat(box.style.top);
+  const boxWidth = parseFloat(box.style.width);
+  const boxHeight = parseFloat(box.style.height);
+  const labelWidth = label.offsetWidth || 40;
+  const labelHeight = label.offsetHeight || 19;
+  const stageWidth = state.rollGeometry?.width ?? el.pianoRollStage.clientWidth;
+  const stageHeight = state.rollGeometry?.height ?? el.pianoRollStage.clientHeight;
+  const candidates = [
+    { left: boxLeft, top: boxTop - labelHeight - 3 },
+    { left: boxLeft, top: boxTop + boxHeight + 4 },
+    { left: boxLeft + boxWidth + 6, top: boxTop - 1 },
+    { left: boxLeft - labelWidth - 6, top: boxTop - 1 },
+    { left: boxLeft + 2, top: boxTop + 2 },
+  ];
+  const notes = getArray(state.result?.notes);
+  let best = null;
+  for (const spot of candidates) {
+    if (spot.left < 0 || spot.top < 0 || spot.left + labelWidth > stageWidth || spot.top + labelHeight > stageHeight) {
+      continue;
+    }
+    let covered = 0;
+    for (const note of notes) {
+      const row = rowIndexByPitch.get(Math.round(numeric(note.pitch, 60)));
+      if (row === undefined) {
+        continue;
+      }
+      const noteTop = row * PIANO_ROW_HEIGHT;
+      if (noteTop >= spot.top + labelHeight || noteTop + PIANO_ROW_HEIGHT <= spot.top) {
+        continue;
+      }
+      const noteLeft = numeric(note.onset_s, 0) * pixelsPerSecond;
+      const noteRight = numeric(note.offset_s, 0) * pixelsPerSecond;
+      if (noteLeft < spot.left + labelWidth && noteRight > spot.left) {
+        covered += 1;
+      }
+    }
+    if (!best || covered < best.covered) {
+      best = { left: spot.left, top: spot.top, covered };
+    }
+    if (covered === 0) {
+      break;
+    }
+  }
+  if (!best) {
+    best = { left: candidates[0].left, top: candidates[0].top };
+  }
+  label.style.left = `${best.left - boxLeft}px`;
+  label.style.top = `${best.top - boxTop}px`;
 }
 
 function selectAnnotation(index) {
