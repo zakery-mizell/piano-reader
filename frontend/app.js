@@ -455,6 +455,7 @@ function bindWorkspaceControls() {
   el.listeningCanvas.addEventListener("pointermove", moveKeyPress);
   el.listeningCanvas.addEventListener("pointerup", endKeyPress);
   el.listeningCanvas.addEventListener("pointercancel", endKeyPress);
+  el.listeningCanvas.addEventListener("wheel", handleListeningWheel, { passive: false });
   window.addEventListener("blur", releaseAllPlayedKeys);
   el.uploadToggle.addEventListener("click", () => setUploadCollapsed(!el.uploadPanel.classList.contains("is-collapsed")));
   el.compactToggle.addEventListener("change", renderPianoRoll);
@@ -650,7 +651,7 @@ function setPlayKeysMode(active) {
 function updatePlayKeysTitle() {
   const cents = keyTuningCents();
   const tuned = cents ? ` (tuned ${cents > 0 ? "+" : ""}${cents.toFixed(1)}¢ to match this recording)` : "";
-  el.playKeysToggle.title = `Click or sweep across the on-screen keys and falling notes to hear them${tuned}`;
+  el.playKeysToggle.title = `Click or sweep across the on-screen keys and falling notes to hear them${tuned}; scroll to move through the song`;
 }
 
 function canvasNoteAt(x, y) {
@@ -1865,7 +1866,7 @@ const keySynth = {
   master: null,
   wave: null,
   voices: new Map(), // pitch -> { oscillator, gain }
-  pointers: new Map(), // pointerId -> pitch currently held by that pointer
+  pointers: new Map(), // pointerId -> { clientX, clientY, pitch } while held
 };
 const PLAY_KEYS_MAX_VOICES = 16;
 
@@ -2058,13 +2059,14 @@ function beginKeyPress(event) {
     // A pointer that is no longer active cannot be captured; the sweep still
     // tracks it through the move/up events that follow.
   }
-  keySynth.pointers.set(event.pointerId, null);
+  keySynth.pointers.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY, pitch: null });
   sweepPointerTo(event.pointerId, keyPitchAtPoint(event));
   paintListeningFrame(state.playheadTime);
 }
 
 function moveKeyPress(event) {
-  if (!keySynth.pointers.has(event.pointerId)) {
+  const held = keySynth.pointers.get(event.pointerId);
+  if (!held) {
     return;
   }
   // Coalesced samples keep a fast sweep from skipping the narrow bars that
@@ -2072,6 +2074,8 @@ function moveKeyPress(event) {
   const samples = event.getCoalescedEvents?.() ?? [];
   let changed = false;
   for (const sample of samples.length ? samples : [event]) {
+    held.clientX = sample.clientX;
+    held.clientY = sample.clientY;
     changed = sweepPointerTo(event.pointerId, keyPitchAtPoint(sample)) || changed;
   }
   if (changed) {
@@ -2092,12 +2096,13 @@ function endKeyPress(event) {
 // leaves releases unless another pointer still holds it, the one it enters
 // starts. Returns whether anything sounded or released.
 function sweepPointerTo(pointerId, pitch) {
-  const previous = keySynth.pointers.get(pointerId);
-  if (pitch === previous) {
+  const held = keySynth.pointers.get(pointerId);
+  if (!held || held.pitch === pitch) {
     return false;
   }
-  keySynth.pointers.set(pointerId, pitch);
-  if (previous !== null && previous !== undefined && !isPitchHeld(previous)) {
+  const previous = held.pitch;
+  held.pitch = pitch;
+  if (previous !== null && !isPitchHeld(previous)) {
     stopKeyVoice(previous);
   }
   if (pitch !== null) {
@@ -2108,11 +2113,48 @@ function sweepPointerTo(pointerId, pitch) {
 
 function isPitchHeld(pitch) {
   for (const held of keySynth.pointers.values()) {
-    if (held === pitch) {
+    if (held.pitch === pitch) {
       return true;
     }
   }
   return false;
+}
+
+// Wheel over the canvas in play-keys mode scrubs the song silently: playback
+// pauses, and the note curtain moves 1:1 with the scrolled pixels so upcoming
+// MIDI can be pulled down to the keyboard and auditioned by hand.
+function handleListeningWheel(event) {
+  if (!state.playKeysMode || !state.listeningGeometry || !state.result) {
+    return;
+  }
+  event.preventDefault();
+  if (state.waveSurfer?.isPlaying()) {
+    state.waveSurfer.pause();
+  }
+  const geometry = state.listeningGeometry;
+  // deltaMode 1/2 report lines/pages, not pixels; 16px per line is the usual
+  // browser equivalence, one viewport per page.
+  const pixels = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * geometry.height : event.deltaY;
+  const duration = Math.max(state.duration, estimateDuration(state.result), 0.001);
+  const target = clamp(state.playheadTime + pixels / geometry.fallSpeed, 0, duration);
+  if (target === state.playheadTime) {
+    return;
+  }
+  seekToTime(target);
+  resweepHeldPointers();
+}
+
+// After the curtain moves under stationary held pointers, re-test what each
+// one now touches so a bar scrolling into a held click sounds and a bar
+// scrolling out of it releases.
+function resweepHeldPointers() {
+  let changed = false;
+  for (const [pointerId, held] of keySynth.pointers) {
+    changed = sweepPointerTo(pointerId, keyPitchAtPoint(held)) || changed;
+  }
+  if (changed) {
+    paintListeningFrame(state.playheadTime);
+  }
 }
 
 function displayedPitches(notes, compact) {
