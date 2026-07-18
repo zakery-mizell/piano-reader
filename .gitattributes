@@ -1,0 +1,13 @@
+# Windows launchers must check out with CRLF; unix scripts must stay LF even
+# on Windows clones (core.autocrlf would otherwise corrupt whichever side the
+# clone doesn't match).
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.sh text eol=lf
+*.command text eol=lf
+
+# Audio samples and fixtures are binary.
+*.mp3 binary
+*.MP3 binary
+*.wav binary
+*.sf2 binary
