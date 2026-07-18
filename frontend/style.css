@@ -609,24 +609,38 @@ p {
   z-index: 1;
 }
 
-/* A label wider than its pill escapes as a solid chip anchored to the pill's
-   left edge; solid background keeps it readable over neighboring pills, and
-   hover raises it above any chip it collides with. */
+/* A label wider than its pill drops below the pill row as a solid chip on a
+   short leader line; renderPillStrip lane-packs the chips so none overlap and
+   grows the strip to fit. */
 .pill.has-long-label {
   overflow: visible;
-  justify-content: flex-start;
-  z-index: 2;
-}
-
-.pill.has-long-label:hover {
-  z-index: 4;
 }
 
 .pill.has-long-label .pill-label {
+  position: absolute;
+  top: 27px;
   padding: 1px 6px;
   border: 1px solid var(--pill-border);
   border-radius: 3px;
   background: #171a19;
+  color: var(--pill-text);
+}
+
+.pill.has-long-label .pill-label::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 10px;
+  width: 1.5px;
+  height: 4px;
+  background: var(--pill-border);
+}
+
+/* Chip lanes below the pills: the strip is taller, so pin the pills to their
+   normal 26px height instead of stretching them to the new bottom. */
+.pill-strip.has-chip-rows .pill {
+  bottom: auto;
+  height: 26px;
 }
 
 .pill.is-dragging {

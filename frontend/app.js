@@ -1626,11 +1626,27 @@ function renderPianoRoll() {
   };
   drawRollWindow();
   renderRollAnnotations(pixelsPerSecond, rowIndexByPitch);
-  Object.keys(PILL_TRACKS).forEach((kind) => renderPillStrip(kind, pixelsPerSecond, duration, width));
+  const stripHeights = {};
+  Object.keys(PILL_TRACKS).forEach((kind) => {
+    stripHeights[kind] = renderPillStrip(kind, pixelsPerSecond, duration, width);
+  });
+  // Chip lanes can make a strip taller than its 34px default, so the sticky
+  // offsets stack bottom-up from the measured heights, and the rail tags
+  // stretch to keep their row labels aligned.
+  el.pianoSectionStrip.style.bottom = "0px";
+  el.pianoScaleStrip.style.bottom = `${stripHeights.section}px`;
+  el.pianoChordStrip.style.bottom = `${stripHeights.section + stripHeights.scale}px`;
+  const railTags = { chord: ".rail-chord", scale: ".rail-scale", section: ".rail-section" };
+  for (const [kind, selector] of Object.entries(railTags)) {
+    const tag = el.pillRowRail.querySelector(selector);
+    if (tag) {
+      tag.style.height = `${stripHeights[kind]}px`;
+    }
+  }
   renderPianoKeys(pitches, compact, height);
   // The row-label rail sits in the left gutter, aligned with the sticky strips:
   // pinned to the bottom when the roll scrolls, or right under the stage when not.
-  const stripsPinned = height + Object.keys(PILL_TRACKS).length * CHORD_STRIP_HEIGHT > el.pianoRollScroll.clientHeight;
+  const stripsPinned = height + stripHeights.chord + stripHeights.scale + stripHeights.section > el.pianoRollScroll.clientHeight;
   el.pillRowRail.style.bottom = stripsPinned ? "0" : "";
   el.pillRowRail.style.top = stripsPinned ? "" : `${height}px`;
   el.pianoRollScroll.scrollLeft = Math.min(previousScrollLeft, Math.max(0, width - viewportWidth));
@@ -2437,15 +2453,37 @@ function renderPillStrip(kind, pixelsPerSecond, duration, width) {
     strip.appendChild(block);
   });
 
-  // A label wider than its pill pops out as a solid chip extending past the
-  // pill's edge, so the whole text stays readable; hovering raises a chip
-  // above any neighbor it overlaps.
+  // A label wider than its pill drops below the row as a solid chip on a
+  // short leader line. Chips lane-pack left to right — a chip that would
+  // overlap the previous one in its lane starts a new lane — so every label
+  // reads in full with no overlap, and the strip grows to fit the lanes.
+  const lanes = [];
+  const overflowing = [];
   for (const block of strip.querySelectorAll(".pill")) {
     const label = block.querySelector(".pill-label");
     if (label && label.scrollWidth > block.clientWidth - 2) {
-      block.classList.add("has-long-label");
+      overflowing.push({ block, label });
     }
   }
+  overflowing.sort((a, b) => parseFloat(a.block.style.left) - parseFloat(b.block.style.left));
+  for (const { block, label } of overflowing) {
+    block.classList.add("has-long-label");
+    const pillLeft = parseFloat(block.style.left);
+    const chipWidth = label.offsetWidth;
+    const chipLeft = clamp(pillLeft, 0, Math.max(0, width - chipWidth));
+    let lane = lanes.findIndex((laneRight) => laneRight + 8 <= chipLeft);
+    if (lane === -1) {
+      lane = lanes.length;
+      lanes.push(0);
+    }
+    lanes[lane] = chipLeft + chipWidth;
+    label.style.left = `${chipLeft - pillLeft}px`;
+    label.style.top = `${27 + lane * 18}px`;
+  }
+  strip.classList.toggle("has-chip-rows", lanes.length > 0);
+  const stripHeight = CHORD_STRIP_HEIGHT + lanes.length * 18 + (lanes.length ? 3 : 0);
+  strip.style.height = `${stripHeight}px`;
+  return stripHeight;
 }
 
 function beginPillDrag(event, kind, item, block) {
