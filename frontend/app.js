@@ -517,6 +517,7 @@ function bindWorkspaceControls() {
     }
     beginAnnotationDraw(event);
   });
+  el.pianoRollCanvas.addEventListener("pointermove", updateNoteEditCursor);
   window.addEventListener(
     "resize",
     debounce(() => {
@@ -674,6 +675,41 @@ function canvasNoteAt(x, y) {
   return -1;
 }
 
+// Which drag a press at x would start on a note: edge zones scale with the
+// note's width (a third of it, capped) so narrow notes keep a movable middle
+// and wide notes get comfortably grabbable ends.
+function noteDragZone(note, x, geometry) {
+  const onsetX = numeric(note.onset_s, 0) * geometry.pixelsPerSecond;
+  const offsetX = numeric(note.offset_s, 0) * geometry.pixelsPerSecond;
+  const zone = clamp((offsetX - onsetX) / 3, 2, 9);
+  if (offsetX - x <= zone) {
+    return "resize-end";
+  }
+  if (x - onsetX <= zone) {
+    return "resize-start";
+  }
+  return "move";
+}
+
+// Hovering in note-edit mode telegraphs what a press would do: resize arrows
+// over a note's ends, a move cursor over its middle, crosshair elsewhere.
+function updateNoteEditCursor(event) {
+  if (!state.noteEditMode || state.noteDrag || !state.rollGeometry || !state.result) {
+    return;
+  }
+  const rect = el.pianoRollStage.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const index = canvasNoteAt(x, event.clientY - rect.top);
+  let cursor = "crosshair";
+  if (index >= 0) {
+    const zone = noteDragZone(getArray(state.result.notes)[index], x, state.rollGeometry);
+    cursor = zone === "move" ? "move" : "ew-resize";
+  }
+  if (el.pianoRollCanvas.style.cursor !== cursor) {
+    el.pianoRollCanvas.style.cursor = cursor;
+  }
+}
+
 // Note editing: drag empty space to draw a note, drag a note to move it (vertical
 // drag re-pitches), drag its edge to resize, Delete removes the selected note.
 function beginNoteInteraction(event) {
@@ -691,9 +727,7 @@ function beginNoteInteraction(event) {
   let drag;
   if (index >= 0) {
     const note = notes[index];
-    const onsetX = numeric(note.onset_s, 0) * geometry.pixelsPerSecond;
-    const offsetX = numeric(note.offset_s, 0) * geometry.pixelsPerSecond;
-    const mode = offsetX - x <= 5 ? "resize-end" : x - onsetX <= 5 ? "resize-start" : "move";
+    const mode = noteDragZone(note, x, geometry);
     state.selectedNoteIndex = index;
     drag = {
       mode,
@@ -1320,7 +1354,15 @@ function addPillAt(kind, time) {
   if (start >= duration - MIN_CHORD_LENGTH_S) {
     start = Math.max(0, duration - track.defaultLength);
   }
-  const end = Math.min(duration, Math.max(start + MIN_CHORD_LENGTH_S, start + track.defaultLength));
+  let end = Math.min(duration, Math.max(start + MIN_CHORD_LENGTH_S, start + track.defaultLength));
+  if (kind === "chord") {
+    const range = nonOverlappingChordRange(timeline, start, duration, track.defaultLength);
+    if (!range) {
+      setAnnotationStatus("No room for a new chord here — the surrounding chords leave no gap.", "dirty");
+      return;
+    }
+    ({ start, end } = range);
+  }
   const label = kind === "section" ? `Section ${timeline.length + 1}` : track.defaultLabel;
   const item = { start_s: roundTime(start), end_s: roundTime(end), label };
   timeline.push(item);
@@ -1329,6 +1371,28 @@ function addPillAt(kind, time) {
   markAnnotationsDirty(`${track.noun} added at ${formatTime(start)}.`);
   selectPillByRef(kind, item);
   startPillLabelEdit(kind, timeline.indexOf(item));
+}
+
+// A new chord claims free time only: its start slides past any chord covering
+// the anchor point, and its end truncates to the next chord's start instead of
+// overlapping it. Returns null when the surrounding chords leave no usable gap.
+function nonOverlappingChordRange(timeline, start, duration, defaultLength) {
+  const covering = timeline.find((item) => numeric(item.start_s, 0) <= start && start < numeric(item.end_s, 0));
+  if (covering) {
+    start = numeric(covering.end_s, 0);
+  }
+  let nextStart = duration;
+  for (const item of timeline) {
+    const itemStart = numeric(item.start_s, 0);
+    if (itemStart >= start && itemStart < nextStart) {
+      nextStart = itemStart;
+    }
+  }
+  const end = Math.min(start + defaultLength, nextStart, duration);
+  if (end - start < MIN_CHORD_LENGTH_S) {
+    return null;
+  }
+  return { start, end };
 }
 
 function markAnnotationsDirty(message) {
@@ -1910,7 +1974,7 @@ function drawAnnotationChip(context, geometry, box) {
   context.font = "700 10px ui-sans-serif, system-ui, sans-serif";
   context.textAlign = "left";
   context.textBaseline = "middle";
-  const chipWidth = Math.min(context.measureText(box.label).width + 12, geometry.width * 0.5);
+  const chipWidth = Math.min(context.measureText(box.label).width + 12, geometry.width - 8);
   const chipX = clamp(box.left, 2, geometry.width - chipWidth - 2);
   const chipY = clamp(box.bottom - chipHeight - 3, 2, geometry.strikeY - chipHeight - 2);
   traceRoundedRect(context, chipX, chipY, chipWidth, chipHeight, 3);
@@ -2783,11 +2847,12 @@ function renderRollAnnotations(pixelsPerSecond, rowIndexByPitch) {
     box.addEventListener("dblclick", (event) => {
       event.stopPropagation();
       const current = getRollAnnotations().indexOf(annotation);
+      // Straight into text editing; selection (which re-renders the boxes)
+      // happens first so the edit input lands on the selected box.
       if (current !== state.selectedAnnotationIndex) {
         selectAnnotation(current);
-      } else {
-        startAnnotationLabelEdit(current);
       }
+      startAnnotationLabelEdit(current);
     });
     el.pianoRollStage.appendChild(box);
   });

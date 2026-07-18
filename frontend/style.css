@@ -615,10 +615,12 @@ p {
   z-index: 2;
 }
 
+/* Labels show in full: a label longer than its pill overflows past the edge
+   rather than truncating to an ellipsis. */
 .pill-label {
-  overflow: hidden;
+  overflow: visible;
   padding: 0 8px;
-  text-overflow: ellipsis;
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -670,12 +672,8 @@ p {
 
 .chord-inspector-title {
   align-self: center;
-  max-width: 120px;
-  overflow: hidden;
   color: var(--accent-strong);
   font-weight: 740;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .chord-inspector select {
@@ -898,6 +896,9 @@ p {
 
 .summary-editable {
   display: flex;
+  /* Grow with the row so long key/form values show in full instead of
+     clipping inside a fixed-width input. */
+  flex: 1;
   align-items: center;
   gap: 8px;
   color: var(--muted);
@@ -908,6 +909,7 @@ p {
 
 .summary-editable input {
   min-width: 130px;
+  flex: 1;
   box-sizing: border-box;
   padding: 3px 6px;
   border: 1px solid transparent;
@@ -961,10 +963,9 @@ p {
   transform: rotate(180deg);
 }
 
+/* Long song titles wrap instead of truncating. */
 #uploadToggleLabel {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .piano-roll-controls {
@@ -1144,8 +1145,6 @@ p {
   position: absolute;
   top: -21px;
   left: -1.5px;
-  max-width: 240px;
-  overflow: hidden;
   padding: 1px 7px;
   border: 1px solid rgba(240, 198, 108, 0.85);
   border-radius: 3px;
@@ -1154,7 +1153,6 @@ p {
   font-size: 0.68rem;
   font-weight: 720;
   white-space: nowrap;
-  text-overflow: ellipsis;
   pointer-events: none;
 }
 
