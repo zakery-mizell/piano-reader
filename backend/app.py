@@ -120,7 +120,7 @@ def _load_job_from_disk(analysis_id: str) -> AnalysisJob | None:
     metadata_path = analysis_dir / METADATA_FILENAME
     if metadata_path.is_file():
         try:
-            loaded = json.loads(metadata_path.read_text())
+            loaded = json.loads(metadata_path.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 metadata = loaded
         except (OSError, ValueError):
@@ -160,13 +160,13 @@ def _write_job_metadata(job: AnalysisJob) -> None:
     }
     destination = _job_dir(job.analysis_id) / METADATA_FILENAME
     temporary = destination.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(metadata, indent=2) + "\n")
+    temporary.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     os.replace(temporary, destination)
 
 
 def _write_result_atomic(path: Path, result: dict[str, Any]) -> None:
     temporary = path.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(result, indent=2) + "\n")
+    temporary.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     os.replace(temporary, path)
 
 
@@ -213,7 +213,7 @@ def _resolve_hints(job: AnalysisJob) -> dict | None:
         reference = _get_job(job.reference_analysis_id)
         if reference is not None and reference.result_path.is_file():
             try:
-                reference_hints = hints_from_reference(json.loads(reference.result_path.read_text()))
+                reference_hints = hints_from_reference(json.loads(reference.result_path.read_text(encoding="utf-8")))
             except (OSError, ValueError):
                 reference_hints = {}
     merged = merge_hints(text_hints, reference_hints)
@@ -395,7 +395,7 @@ def _validate_editable_text(payload: dict[str, Any], field: str, current: Any) -
 
 def _saved_analysis_summary(job: AnalysisJob) -> dict[str, Any] | None:
     try:
-        result = json.loads(job.result_path.read_text())
+        result = json.loads(job.result_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return {
@@ -531,7 +531,7 @@ def get_analysis_result(analysis_id: str) -> JSONResponse:
         return _json_error(409, "analysis is not complete")
     if not job.result_path.exists():
         return _json_error(500, "analysis result is missing")
-    return JSONResponse(content=json.loads(job.result_path.read_text()))
+    return JSONResponse(content=json.loads(job.result_path.read_text(encoding="utf-8")))
 
 
 @app.put("/api/analyses/{analysis_id}/annotations")
@@ -542,7 +542,7 @@ def save_analysis_annotations(analysis_id: str, payload: dict[str, Any] = Body(.
     if job.status != "completed" or not job.result_path.is_file():
         return _json_error(409, "analysis is not complete")
     try:
-        result = json.loads(job.result_path.read_text())
+        result = json.loads(job.result_path.read_text(encoding="utf-8"))
         duration_s = _result_duration(result)
         chord_track = _validate_timeline(payload.get("chord_track"), kind="chord", duration_s=duration_s)
         form_sections = _validate_timeline(payload.get("form_sections"), kind="section", duration_s=duration_s)
@@ -671,7 +671,7 @@ def serve_index() -> Response:
     previously cached entry (from any browser, any era of cache headers) can shadow.
     """
 
-    html = (FRONTEND_DIR / "index.html").read_text()
+    html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
     for asset in ("style.css", "vendor/wavesurfer.min.js", "app.js"):
         asset_path = FRONTEND_DIR / asset
         if asset_path.is_file():
