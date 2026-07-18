@@ -1777,6 +1777,21 @@ function paintListeningFrame(time) {
 
   const activePitches = new Set();
   const horizon = time + LISTEN_LOOKAHEAD_S;
+
+  // Box notes descend framing their passage: boxes go under the bars so the
+  // notes stay crisp, the label chips go on top afterward so they stay legible.
+  const annotationRects = listeningAnnotationRects(geometry, time, horizon);
+  context.setLineDash([6, 4]);
+  context.strokeStyle = "rgba(240, 198, 108, 0.75)";
+  context.fillStyle = "rgba(238, 176, 78, 0.08)";
+  context.lineWidth = 1.5;
+  for (const box of annotationRects) {
+    traceRoundedRect(context, box.left, box.top, box.right - box.left, box.bottom - box.top, 4);
+    context.fill();
+    context.stroke();
+  }
+  context.setLineDash([]);
+
   for (const [index, note] of getArray(state.result.notes).entries()) {
     const onset = numeric(note.onset_s, 0);
     const offset = Math.max(numeric(note.offset_s, onset), onset + 0.05);
@@ -1811,6 +1826,10 @@ function paintListeningFrame(time) {
     context.stroke();
   }
 
+  for (const box of annotationRects) {
+    drawAnnotationChip(context, geometry, box);
+  }
+
   // Keyboard: whites first, then blacks on top, then the strike line.
   context.fillStyle = "#0c0e0d";
   context.fillRect(0, geometry.strikeY, geometry.width, geometry.keyboardHeight);
@@ -1841,6 +1860,71 @@ function paintListeningFrame(time) {
   context.fillRect(0, geometry.strikeY - 1.5, geometry.width, 2);
 
   updateListeningHud(time);
+}
+
+// Where each box note sits in the falling view right now: the same time->y
+// fall as the bars, x spanning the annotated pitch range's key lanes, so a
+// framed passage reaches the keyboard exactly when its notes do.
+function listeningAnnotationRects(geometry, time, horizon) {
+  const rects = [];
+  for (const annotation of getRollAnnotations()) {
+    const start = numeric(annotation.start_s, 0);
+    const end = Math.max(numeric(annotation.end_s, start), start + 0.05);
+    if (end <= time || start >= horizon) {
+      continue;
+    }
+    let left = null;
+    let right = null;
+    for (const [pitch, key] of geometry.keys) {
+      if (pitch < annotation.low_pitch || pitch > annotation.high_pitch) {
+        continue;
+      }
+      left = left === null ? key.x : Math.min(left, key.x);
+      right = right === null ? key.x + key.width : Math.max(right, key.x + key.width);
+    }
+    if (left === null) {
+      continue;
+    }
+    const bottom = Math.min(geometry.strikeY, geometry.strikeY - (start - time) * geometry.fallSpeed);
+    const top = Math.max(0, geometry.strikeY - (end - time) * geometry.fallSpeed);
+    if (bottom - top < 2) {
+      continue;
+    }
+    rects.push({ left, right, top, bottom, label: exactText(annotation.label) });
+  }
+  return rects;
+}
+
+// The label rides the box's bottom-left corner — the edge that meets the
+// keyboard when the passage begins — clamped on-canvas while the box is
+// sliding through the strike line.
+function drawAnnotationChip(context, geometry, box) {
+  const chipHeight = 16;
+  // No label until the box's bottom edge has descended past chip height, so
+  // an entering chip rides the edge down instead of pinning to the top corner
+  // (where it would collide with the HUD).
+  if (!box.label || box.bottom < chipHeight + 8) {
+    return;
+  }
+  context.save();
+  context.font = "700 10px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  const chipWidth = Math.min(context.measureText(box.label).width + 12, geometry.width * 0.5);
+  const chipX = clamp(box.left, 2, geometry.width - chipWidth - 2);
+  const chipY = clamp(box.bottom - chipHeight - 3, 2, geometry.strikeY - chipHeight - 2);
+  traceRoundedRect(context, chipX, chipY, chipWidth, chipHeight, 3);
+  context.fillStyle = "#221a0d";
+  context.fill();
+  context.strokeStyle = "rgba(240, 198, 108, 0.85)";
+  context.lineWidth = 1;
+  context.stroke();
+  context.beginPath();
+  context.rect(chipX + 2, chipY, chipWidth - 8, chipHeight);
+  context.clip();
+  context.fillStyle = "#f0c66c";
+  context.fillText(box.label, chipX + 6, chipY + chipHeight / 2 + 0.5);
+  context.restore();
 }
 
 // The HUD boxes exist only while something is labeled at the current time; an

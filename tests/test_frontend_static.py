@@ -92,6 +92,7 @@ def test_listening_play_keys_is_wired_and_tuned() -> None:
         "keyPitchAtPoint",
         "fallingNotePitchAt",
         "resweepHeldPointers",
+        "listeningAnnotationRects",
     ]:
         assert fragment in app_js
 
