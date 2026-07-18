@@ -7,6 +7,9 @@ const PIANO_ROW_HEIGHT = 14;
 const HIGHLIGHT_MARGIN = 200;
 // Listening mode: seconds of upcoming notes visible above the keyboard.
 const LISTEN_LOOKAHEAD_S = 3;
+// Wheel scrub while a key-press is held: curtain pixels moved per scrolled
+// pixel — below 1 so the song pulls through at half the scroll speed.
+const LISTEN_SCRUB_GAIN = 0.5;
 const SUPPORTED_EXTENSIONS = new Set([".m4a", ".mp3", ".wav"]);
 const SECTION_COLORS = [
   { bg: "rgba(46, 166, 146, 0.26)", border: "#2ea692", text: "#eafff9" },
@@ -651,7 +654,7 @@ function setPlayKeysMode(active) {
 function updatePlayKeysTitle() {
   const cents = keyTuningCents();
   const tuned = cents ? ` (tuned ${cents > 0 ? "+" : ""}${cents.toFixed(1)}¢ to match this recording)` : "";
-  el.playKeysToggle.title = `Click or sweep across the on-screen keys and falling notes to hear them${tuned}; scroll to move through the song`;
+  el.playKeysToggle.title = `Click or sweep across the on-screen keys and falling notes to hear them${tuned}; hold a press and scroll to move through the song`;
 }
 
 function canvasNoteAt(x, y) {
@@ -2120,11 +2123,12 @@ function isPitchHeld(pitch) {
   return false;
 }
 
-// Wheel over the canvas in play-keys mode scrubs the song silently: playback
-// pauses, and the note curtain moves 1:1 with the scrolled pixels so upcoming
-// MIDI can be pulled down to the keyboard and auditioned by hand.
+// Wheel while a key-press is held scrubs the song silently: playback pauses,
+// and the note curtain moves with the scroll so upcoming MIDI can be pulled
+// down through the held click and auditioned. Without a held press the wheel
+// keeps its normal page-scrolling meaning.
 function handleListeningWheel(event) {
-  if (!state.playKeysMode || !state.listeningGeometry || !state.result) {
+  if (!state.playKeysMode || !state.listeningGeometry || !state.result || keySynth.pointers.size === 0) {
     return;
   }
   event.preventDefault();
@@ -2136,7 +2140,7 @@ function handleListeningWheel(event) {
   // browser equivalence, one viewport per page.
   const pixels = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * geometry.height : event.deltaY;
   const duration = Math.max(state.duration, estimateDuration(state.result), 0.001);
-  const target = clamp(state.playheadTime + pixels / geometry.fallSpeed, 0, duration);
+  const target = clamp(state.playheadTime + (pixels * LISTEN_SCRUB_GAIN) / geometry.fallSpeed, 0, duration);
   if (target === state.playheadTime) {
     return;
   }
