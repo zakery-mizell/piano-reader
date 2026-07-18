@@ -90,6 +90,7 @@ def test_listening_play_keys_is_wired_and_tuned() -> None:
         "createPeriodicWave",
         "keyFrequency",
         "keyPitchAtPoint",
+        "fallingNotePitchAt",
     ]:
         assert fragment in app_js
 

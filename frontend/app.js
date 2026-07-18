@@ -650,7 +650,7 @@ function setPlayKeysMode(active) {
 function updatePlayKeysTitle() {
   const cents = keyTuningCents();
   const tuned = cents ? ` (tuned ${cents > 0 ? "+" : ""}${cents.toFixed(1)}¢ to match this recording)` : "";
-  el.playKeysToggle.title = `Click the on-screen keys to hear piano notes${tuned}`;
+  el.playKeysToggle.title = `Click the on-screen keys or falling notes to hear them${tuned}`;
 }
 
 function canvasNoteAt(x, y) {
@@ -1981,8 +1981,9 @@ function releaseAllPlayedKeys() {
   }
 }
 
-// Map a pointer position to the key under it. Black keys sit on top of the
-// whites, so they win while the press is within their shorter height.
+// Map a pointer position to a playable pitch: a keyboard key, or a falling
+// note bar above it. Black keys sit on top of the whites, so they win while
+// the press is within their shorter height.
 function keyPitchAtPoint(event) {
   const geometry = state.listeningGeometry;
   if (!geometry) {
@@ -1991,8 +1992,11 @@ function keyPitchAtPoint(event) {
   const rect = el.listeningCanvas.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
-  if (y < geometry.strikeY || y > geometry.height) {
+  if (y > geometry.height) {
     return null;
+  }
+  if (y < geometry.strikeY) {
+    return fallingNotePitchAt(geometry, x, y);
   }
   if (y <= geometry.strikeY + geometry.blackHeight) {
     for (const [pitch, key] of geometry.keys) {
@@ -2007,6 +2011,37 @@ function keyPitchAtPoint(event) {
     }
   }
   return null;
+}
+
+// A falling note bar is playable too: pressing it sounds the same synthesized
+// pitch its key would, so a paused frame can be auditioned note by note. The
+// rects mirror paintListeningFrame's bar math at the current playhead time.
+function fallingNotePitchAt(geometry, x, y) {
+  const time = state.playheadTime;
+  const horizon = time + LISTEN_LOOKAHEAD_S;
+  let hit = null;
+  for (const note of getArray(state.result?.notes)) {
+    const onset = numeric(note.onset_s, 0);
+    const offset = Math.max(numeric(note.offset_s, onset), onset + 0.05);
+    if (offset <= time || onset >= horizon) {
+      continue;
+    }
+    const pitch = Math.round(numeric(note.pitch, 60));
+    const key = geometry.keys.get(pitch);
+    if (!key) {
+      continue;
+    }
+    const inset = key.black ? 1 : 2;
+    if (x < key.x + inset || x > key.x + inset + Math.max(1, key.width - inset * 2)) {
+      continue;
+    }
+    const bottom = Math.min(geometry.strikeY, geometry.strikeY - (onset - time) * geometry.fallSpeed);
+    const top = Math.max(0, geometry.strikeY - (offset - time) * geometry.fallSpeed);
+    if (y >= top && y <= bottom) {
+      hit = pitch; // later notes draw on top, so the last match wins
+    }
+  }
+  return hit;
 }
 
 function beginKeyPress(event) {
