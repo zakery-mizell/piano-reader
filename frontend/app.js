@@ -650,7 +650,7 @@ function setPlayKeysMode(active) {
 function updatePlayKeysTitle() {
   const cents = keyTuningCents();
   const tuned = cents ? ` (tuned ${cents > 0 ? "+" : ""}${cents.toFixed(1)}¢ to match this recording)` : "";
-  el.playKeysToggle.title = `Click the on-screen keys or falling notes to hear them${tuned}`;
+  el.playKeysToggle.title = `Click or sweep across the on-screen keys and falling notes to hear them${tuned}`;
 }
 
 function canvasNoteAt(x, y) {
@@ -2044,60 +2044,75 @@ function fallingNotePitchAt(geometry, x, y) {
   return hit;
 }
 
+// A press anywhere on the canvas starts a sweep, even over empty space: the
+// held pointer then sounds whatever key or bar it crosses and releases each
+// note as it moves past.
 function beginKeyPress(event) {
-  if (!state.playKeysMode || event.button > 0) {
-    return;
-  }
-  const pitch = keyPitchAtPoint(event);
-  if (pitch === null) {
+  if (!state.playKeysMode || event.button > 0 || !state.listeningGeometry) {
     return;
   }
   event.preventDefault();
-  el.listeningCanvas.setPointerCapture?.(event.pointerId);
-  keySynth.pointers.set(event.pointerId, pitch);
-  startKeyVoice(pitch);
+  try {
+    el.listeningCanvas.setPointerCapture(event.pointerId);
+  } catch {
+    // A pointer that is no longer active cannot be captured; the sweep still
+    // tracks it through the move/up events that follow.
+  }
+  keySynth.pointers.set(event.pointerId, null);
+  sweepPointerTo(event.pointerId, keyPitchAtPoint(event));
   paintListeningFrame(state.playheadTime);
 }
 
-// Dragging a held pointer across the keyboard slides between notes.
 function moveKeyPress(event) {
   if (!keySynth.pointers.has(event.pointerId)) {
     return;
   }
-  const previous = keySynth.pointers.get(event.pointerId);
-  const pitch = keyPitchAtPoint(event);
-  if (pitch === previous) {
-    return;
+  // Coalesced samples keep a fast sweep from skipping the narrow bars that
+  // fall between two frames' pointer positions.
+  const samples = event.getCoalescedEvents?.() ?? [];
+  let changed = false;
+  for (const sample of samples.length ? samples : [event]) {
+    changed = sweepPointerTo(event.pointerId, keyPitchAtPoint(sample)) || changed;
   }
-  releasePointerPitch(event.pointerId);
-  if (pitch !== null) {
-    keySynth.pointers.set(event.pointerId, pitch);
-    startKeyVoice(pitch);
+  if (changed) {
+    paintListeningFrame(state.playheadTime);
   }
-  paintListeningFrame(state.playheadTime);
 }
 
 function endKeyPress(event) {
   if (!keySynth.pointers.has(event.pointerId)) {
     return;
   }
-  releasePointerPitch(event.pointerId);
+  sweepPointerTo(event.pointerId, null);
+  keySynth.pointers.delete(event.pointerId);
   paintListeningFrame(state.playheadTime);
 }
 
-// Stop a pointer's note unless another pointer still holds the same key.
-function releasePointerPitch(pointerId) {
-  const pitch = keySynth.pointers.get(pointerId);
-  keySynth.pointers.delete(pointerId);
-  if (pitch === undefined) {
-    return;
+// Move a held pointer onto a pitch (or off every pitch with null): the note it
+// leaves releases unless another pointer still holds it, the one it enters
+// starts. Returns whether anything sounded or released.
+function sweepPointerTo(pointerId, pitch) {
+  const previous = keySynth.pointers.get(pointerId);
+  if (pitch === previous) {
+    return false;
   }
+  keySynth.pointers.set(pointerId, pitch);
+  if (previous !== null && previous !== undefined && !isPitchHeld(previous)) {
+    stopKeyVoice(previous);
+  }
+  if (pitch !== null) {
+    startKeyVoice(pitch);
+  }
+  return true;
+}
+
+function isPitchHeld(pitch) {
   for (const held of keySynth.pointers.values()) {
     if (held === pitch) {
-      return;
+      return true;
     }
   }
-  stopKeyVoice(pitch);
+  return false;
 }
 
 function displayedPitches(notes, compact) {
