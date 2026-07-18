@@ -12,5 +12,4 @@ __pycache__/
 .mcp.json
 .zenith*
 uploads/
-analysis-output/
 .model-cache/

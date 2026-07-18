@@ -1,0 +1,24 @@
+{
+  "analysis_id": "1fe4ba9fcad443df8be2223d5701635f",
+  "status": "complete",
+  "error": null,
+  "tuning_offset_cents": 0.0,
+  "transcription_engine": {
+    "name": "piano_transcription_inference",
+    "version": "0.0.6"
+  },
+  "notes": [],
+  "note_events": [],
+  "sections": [],
+  "overall_key": null,
+  "form": null,
+  "form_details": {
+    "label": "unknown form",
+    "kind": "unknown"
+  },
+  "modulations": [],
+  "local_keys": [],
+  "chords": [],
+  "confidence": 0.0,
+  "no_piano": true
+}

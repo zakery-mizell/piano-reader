@@ -1,0 +1,122 @@
+{
+  "engine": {
+    "name": "muscriptor-large",
+    "version": "0.2.1"
+  },
+  "fixture_ids": [
+    "c_major_piece",
+    "d_dorian_canonical",
+    "arpeggiated_chord_progression"
+  ],
+  "kinds": [
+    "clean",
+    "degraded"
+  ],
+  "mean_onset_f1": 0.8850215362967483,
+  "mean_realtime_factor": 0.80815,
+  "peak_rss_mb": 11036.9,
+  "cases": [
+    {
+      "fixture": "c_major_piece",
+      "kind": "clean",
+      "audio_duration_s": 35.255,
+      "elapsed_s": 39.959,
+      "realtime_factor": 1.1334,
+      "note_count": 106,
+      "score": {
+        "true_positives": 98,
+        "predicted": 106,
+        "reference": 132,
+        "precision": 0.9245283018867925,
+        "recall": 0.7424242424242424,
+        "f1": 0.823529411764706,
+        "tolerance_s": 0.05
+      }
+    },
+    {
+      "fixture": "c_major_piece",
+      "kind": "degraded",
+      "audio_duration_s": 35.255,
+      "elapsed_s": 25.217,
+      "realtime_factor": 0.7153,
+      "note_count": 110,
+      "score": {
+        "true_positives": 99,
+        "predicted": 110,
+        "reference": 132,
+        "precision": 0.9,
+        "recall": 0.75,
+        "f1": 0.8181818181818182,
+        "tolerance_s": 0.05
+      }
+    },
+    {
+      "fixture": "d_dorian_canonical",
+      "kind": "clean",
+      "audio_duration_s": 35.296,
+      "elapsed_s": 20.509,
+      "realtime_factor": 0.5811,
+      "note_count": 77,
+      "score": {
+        "true_positives": 75,
+        "predicted": 77,
+        "reference": 96,
+        "precision": 0.974025974025974,
+        "recall": 0.78125,
+        "f1": 0.8670520231213873,
+        "tolerance_s": 0.05
+      }
+    },
+    {
+      "fixture": "d_dorian_canonical",
+      "kind": "degraded",
+      "audio_duration_s": 35.296,
+      "elapsed_s": 24.097,
+      "realtime_factor": 0.6827,
+      "note_count": 93,
+      "score": {
+        "true_positives": 81,
+        "predicted": 93,
+        "reference": 96,
+        "precision": 0.8709677419354839,
+        "recall": 0.84375,
+        "f1": 0.8571428571428571,
+        "tolerance_s": 0.05
+      }
+    },
+    {
+      "fixture": "arpeggiated_chord_progression",
+      "kind": "clean",
+      "audio_duration_s": 35.209,
+      "elapsed_s": 30.698,
+      "realtime_factor": 0.8719,
+      "note_count": 123,
+      "score": {
+        "true_positives": 123,
+        "predicted": 123,
+        "reference": 128,
+        "precision": 1.0,
+        "recall": 0.9609375,
+        "f1": 0.9800796812749004,
+        "tolerance_s": 0.05
+      }
+    },
+    {
+      "fixture": "arpeggiated_chord_progression",
+      "kind": "degraded",
+      "audio_duration_s": 35.209,
+      "elapsed_s": 30.438,
+      "realtime_factor": 0.8645,
+      "note_count": 123,
+      "score": {
+        "true_positives": 121,
+        "predicted": 123,
+        "reference": 128,
+        "precision": 0.983739837398374,
+        "recall": 0.9453125,
+        "f1": 0.9641434262948206,
+        "tolerance_s": 0.05
+      }
+    }
+  ]
+}
