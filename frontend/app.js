@@ -1112,7 +1112,7 @@ function renderSavedAnalyses(analyses) {
 }
 
 async function deleteSavedAnalysis(analysisId, displayName) {
-  if (!window.confirm(`Delete "${displayName}" and its audio from this Mac? This cannot be undone.`)) {
+  if (!window.confirm(`Delete "${displayName}" and its audio from this computer? This cannot be undone.`)) {
     return;
   }
   try {
@@ -1514,7 +1514,7 @@ function updateSaveControls() {
   el.saveCorrectionsButton.disabled = !state.canPersist || !state.dirty;
   el.saveCorrectionsButton.title = state.canPersist
     ? state.dirty
-      ? "Save chord and section corrections to this Mac"
+      ? "Save chord and section corrections to this computer"
       : "No unsaved corrections"
     : "Imported JSON files can be kept with Export JSON";
 }
