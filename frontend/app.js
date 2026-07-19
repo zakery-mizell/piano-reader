@@ -1354,15 +1354,14 @@ function addPillAt(kind, time) {
   if (start >= duration - MIN_CHORD_LENGTH_S) {
     start = Math.max(0, duration - track.defaultLength);
   }
-  let end = Math.min(duration, Math.max(start + MIN_CHORD_LENGTH_S, start + track.defaultLength));
-  if (kind === "chord") {
-    const range = nonOverlappingChordRange(timeline, start, duration, track.defaultLength);
-    if (!range) {
-      setAnnotationStatus("No room for a new chord here — the surrounding chords leave no gap.", "dirty");
-      return;
-    }
-    ({ start, end } = range);
+  let end;
+  const range = nonOverlappingRange(timeline, start, duration, track.defaultLength);
+  if (!range) {
+    const noun = track.noun.toLowerCase();
+    setAnnotationStatus(`No room for a new ${noun} here — the surrounding ${noun}s leave no gap.`, "dirty");
+    return;
   }
+  ({ start, end } = range);
   const label = kind === "section" ? `Section ${timeline.length + 1}` : track.defaultLabel;
   const item = { start_s: roundTime(start), end_s: roundTime(end), label };
   timeline.push(item);
@@ -1373,10 +1372,10 @@ function addPillAt(kind, time) {
   startPillLabelEdit(kind, timeline.indexOf(item));
 }
 
-// A new chord claims free time only: its start slides past any chord covering
-// the anchor point, and its end truncates to the next chord's start instead of
-// overlapping it. Returns null when the surrounding chords leave no usable gap.
-function nonOverlappingChordRange(timeline, start, duration, defaultLength) {
+// A new pill claims free time only in its own track: its start slides past any
+// pill covering the anchor point, and its end truncates to the next pill's start
+// instead of overlapping it. Returns null when the neighbors leave no usable gap.
+function nonOverlappingRange(timeline, start, duration, defaultLength) {
   const covering = timeline.find((item) => numeric(item.start_s, 0) <= start && start < numeric(item.end_s, 0));
   if (covering) {
     start = numeric(covering.end_s, 0);
@@ -2038,6 +2037,11 @@ const keySynth = {
 const PLAY_KEYS_MAX_VOICES = 16;
 
 function ensureKeySynth() {
+  // A closed context can never make sound again (output device torn down,
+  // OS-level audio reset); throw the whole graph away and rebuild fresh.
+  if (keySynth.context && keySynth.context.state === "closed") {
+    discardKeySynth();
+  }
   if (!keySynth.context) {
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!Context) {
@@ -2062,10 +2066,27 @@ function ensureKeySynth() {
     keySynth.context = context;
     keySynth.master = master;
   }
-  if (keySynth.context.state === "suspended") {
-    keySynth.context.resume();
+  if (keySynth.context.state !== "running") {
+    // "suspended" (autoplay policy) or "interrupted" (Safari): resume inside
+    // this user gesture. If the browser refuses — usually a stale output route
+    // after switching audio devices — discard so the next press rebuilds
+    // against the current device instead of staying silent forever.
+    const context = keySynth.context;
+    context.resume().catch(() => {
+      if (keySynth.context === context) {
+        discardKeySynth();
+      }
+      context.close().catch(() => {});
+    });
   }
   return keySynth.context;
+}
+
+function discardKeySynth() {
+  keySynth.context = null;
+  keySynth.master = null;
+  keySynth.wave = null;
+  keySynth.voices.clear();
 }
 
 // The pipeline stores librosa's estimate of how far the recording sits from
@@ -3462,24 +3483,38 @@ function smoothedPlaybackTime() {
   let clock = state.smoothClock;
   // A raw jump past any plausible tick interval means a seek — snap to it.
   if (!clock || Math.abs(raw - clock.estimate) > 0.25) {
-    clock = { rawTime: raw, rawAt: now, frameAt: now, estimate: raw };
+    // ticking=false: right after play() or a seek the media clock sits still
+    // until audio actually reaches the output (device start latency). Hold at
+    // the anchor until the first real tick — extrapolating from a stalled
+    // clock runs the playhead ahead, then visibly snaps it back on that tick.
+    clock = { rawTime: raw, rawAt: now, frameAt: now, estimate: raw, ticking: false };
     state.smoothClock = clock;
     return raw;
   }
+  const frameDt = Math.min((now - clock.frameAt) / 1000, 0.25);
+  clock.frameAt = now;
   if (raw !== clock.rawTime) {
     clock.rawTime = raw;
     clock.rawAt = now;
+    clock.ticking = true;
   }
-  const frameDt = Math.min((now - clock.frameAt) / 1000, 0.25);
-  clock.frameAt = now;
+  if (!clock.ticking) {
+    clock.estimate = raw;
+    return raw;
+  }
+  const sinceTick = (now - clock.rawAt) / 1000;
+  if (sinceTick > 0.5) {
+    // The pipeline stalled mid-play (underrun, output-device switch). Freeze:
+    // ticks resume near the frozen position, and the slew below absorbs the
+    // residue without a backward step.
+    return clock.estimate;
+  }
   clock.estimate += frameDt * rate;
-  const target = clock.rawTime + ((now - clock.rawAt) / 1000) * rate;
+  const target = clock.rawTime + sinceTick * rate;
   // Steer at most ±8% of playback speed — enough to absorb clock drift and
   // tick-observation jitter within a few frames, far too gentle to see.
   const maxSlew = frameDt * rate * 0.08;
   clock.estimate += clamp((target - clock.estimate) * 0.12, -maxSlew, maxSlew);
-  // If the audio pipeline stalls (raw stops ticking), don't run ahead of it.
-  clock.estimate = Math.min(clock.estimate, target + 0.05);
   return clock.estimate;
 }
 
