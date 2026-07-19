@@ -376,6 +376,36 @@ def test_saved_analysis_survives_restart_and_persists_annotations(
     asyncio.run(scenario())
 
 
+def test_annotations_may_extend_past_last_note_to_audio_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def scenario() -> None:
+        monkeypatch.setenv("PIANO_READER_DATA_DIR", str(tmp_path / "api-data"))
+        monkeypatch.setattr(api, "run_analysis", lambda path, **_kwargs: _fake_result(Path(path)))
+        # The fake result's last note ends at 1.0s; the recording runs on to 3.0s.
+        audio = tmp_path / "silent-outro.wav"
+        _write_silence_wav(audio, seconds=3.0)
+
+        async with _client() as client:
+            upload = await _post_audio(client, audio)
+            analysis_id = upload["analysis_id"]
+            await _wait_for_status(client, analysis_id)
+
+            def sections_to(end_s: float) -> dict[str, Any]:
+                return {
+                    "chord_track": [],
+                    "form_sections": [{"label": "Outro", "start_s": 0.0, "end_s": end_s}],
+                }
+
+            within_audio = await client.put(f"/api/analyses/{analysis_id}/annotations", json=sections_to(2.9))
+            assert within_audio.status_code == 200, within_audio.text
+            assert within_audio.json()["result"]["form_sections"][0]["end_s"] == 2.9
+
+            past_audio = await client.put(f"/api/analyses/{analysis_id}/annotations", json=sections_to(4.0))
+            assert past_audio.status_code == 422
+            assert "ends after the recording" in past_audio.json()["error"]
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.slow
 def test_api_no_piano_silence_has_no_confident_labels(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     async def scenario() -> None:

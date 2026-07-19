@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -8,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 FFMPEG = Path("/opt/homebrew/bin/ffmpeg")
+FFPROBE = Path("/opt/homebrew/bin/ffprobe")
 SUPPORTED_EXTENSIONS = {".wav", ".mp3", ".m4a"}
 DEFAULT_SAMPLE_RATE = 44_100
 MIN_DECODED_DURATION_S = 0.05
@@ -40,6 +42,36 @@ def ffmpeg_path() -> str:
     if not tool:
         raise DecodeError("ffmpeg is required but was not found")
     return tool
+
+
+def probe_duration_s(path: Path | str) -> float:
+    """Container-declared duration of an audio file in seconds; 0.0 when unknown.
+
+    A cheap header probe (no PCM decode) for callers that only need the length,
+    e.g. validating that annotations stay within the recording.
+    """
+    audio_path = Path(path)
+    if not audio_path.is_file():
+        return 0.0
+    tool = str(FFPROBE) if FFPROBE.exists() else shutil.which("ffprobe")
+    if not tool:
+        return 0.0
+    command = [
+        tool,
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        str(audio_path),
+    ]
+    try:
+        result = subprocess.run(command, check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
+        value = float(result.stdout.strip())
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return 0.0
+    return value if math.isfinite(value) and value > 0 else 0.0
 
 
 def _clean_ffmpeg_error(stderr: bytes) -> str:

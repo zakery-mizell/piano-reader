@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.analyze import analyze_audio as run_analysis
 from backend.inference.hints import hints_from_reference, merge_hints, parse_hint_text
-from backend.pipeline.decode import SUPPORTED_EXTENSIONS, PipelineError, decode_audio
+from backend.pipeline.decode import SUPPORTED_EXTENSIONS, PipelineError, decode_audio, probe_duration_s
 from backend.pipeline.transcribe import (
     DEFAULT_ENGINE,
     canonical_engine_name,
@@ -543,7 +543,10 @@ def save_analysis_annotations(analysis_id: str, payload: dict[str, Any] = Body(.
         return _json_error(409, "analysis is not complete")
     try:
         result = json.loads(job.result_path.read_text(encoding="utf-8"))
-        duration_s = _result_duration(result)
+        # Edits may extend up to the end of the audio itself, not just to the
+        # last transcribed event: a section can cover a silent outro. The probe
+        # returns 0.0 when the length is unknowable, falling back to content.
+        duration_s = max(_result_duration(result), probe_duration_s(job.upload_path))
         chord_track = _validate_timeline(payload.get("chord_track"), kind="chord", duration_s=duration_s)
         form_sections = _validate_timeline(payload.get("form_sections"), kind="section", duration_s=duration_s)
         # Older clients do not send the newer tracks; keep whatever the result already has.
