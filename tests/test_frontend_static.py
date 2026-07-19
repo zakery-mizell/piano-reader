@@ -17,9 +17,12 @@ def test_frontend_uses_local_wavesurfer_and_no_runtime_urls() -> None:
     assert vendor.exists()
     assert vendor.stat().st_size > 10_000
 
+    # The SVG namespace is an inert XML identifier required by standalone .svg
+    # files, not a runtime fetch — exempt exactly that string and nothing else.
+    svg_xmlns = 'xmlns="http://www.w3.org/2000/svg"'
     for path in FRONTEND_ROOT.rglob("*"):
         if path.is_file():
-            text = path.read_text(errors="ignore")
+            text = path.read_text(errors="ignore").replace(svg_xmlns, "")
             assert "https://" not in text
             assert "http://" not in text
             assert "cdn" not in text.lower()
