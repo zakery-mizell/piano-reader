@@ -5218,7 +5218,7 @@
     {
       "start_s": 12.41,
       "end_s": 13.96,
-      "label": "Gm"
+      "label": "G"
     },
     {
       "start_s": 13.96,
@@ -5258,7 +5258,7 @@
     {
       "start_s": 29.93,
       "end_s": 31.36,
-      "label": "Gm"
+      "label": "G"
     },
     {
       "start_s": 31.36,
@@ -7640,7 +7640,8 @@
   "annotation_metadata": {
     "format": "piano-reader-analysis",
     "version": 1,
-    "saved_at": 1784378197.1817842,
+    "saved_at": 1784546106.469888,
     "notes_read_only": false
-  }
+  },
+  "overall_notes": "BLUES! Interesting mod! Wanting to confuse where the form starts. Lots of ambiguity, holding chords longer than typical.\ni-i-i-IV, IV-IV-bIII-I, bVII-bII-vi-I\nI love the bIII brightness for a second. The cadence seems to appear early. Lots of ambiguity with the meter"
 }

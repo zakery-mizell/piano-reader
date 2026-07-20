@@ -4,7 +4,7 @@
   "error": null,
   "tuning_offset_cents": 0.0,
   "overall_key": "E minor (dorian color)",
-  "form": "12-bar blues (modified)",
+  "form": "12-bar blues",
   "form_details": {
     "label": "repeating 12-bar form",
     "kind": "12-bar chorus",
@@ -4246,18 +4246,18 @@
       "label": "Gm"
     },
     {
-      "start_s": 17.998,
+      "start_s": 17.99,
       "end_s": 19.581,
       "label": "Dmaj"
     },
     {
       "start_s": 19.581,
-      "end_s": 22.83,
+      "end_s": 22.91,
       "label": "Amaj"
     },
     {
-      "start_s": 22.748,
-      "end_s": 24.58,
+      "start_s": 22.92,
+      "end_s": 24.56,
       "label": "Em"
     },
     {
@@ -4349,7 +4349,7 @@
     },
     {
       "start_s": 19.58,
-      "end_s": 22.83,
+      "end_s": 22.91,
       "label": "A major pentatonic"
     },
     {
@@ -7409,7 +7409,8 @@
   "annotation_metadata": {
     "format": "piano-reader-analysis",
     "version": 1,
-    "saved_at": 1784324348.2560132,
+    "saved_at": 1784545262.3238258,
     "notes_read_only": false
-  }
+  },
+  "overall_notes": "BLUES! I love this mod! Hold the vi for as long as possible :)\nThinking in all pentatonic and triads"
 }
