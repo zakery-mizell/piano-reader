@@ -664,7 +664,15 @@ class _NoStoreStaticFiles(StaticFiles):
 
     def file_response(self, *args, **kwargs):  # type: ignore[override]
         response = super().file_response(*args, **kwargs)
-        response.headers["Cache-Control"] = "no-store"
+        full_path = str(args[0]) if args else str(kwargs.get("full_path", ""))
+        if full_path.endswith("favicon.svg"):
+            # The tab icon is fetched lazily and out-of-band; with no-store any
+            # badly-timed fetch (app closing, restart, restored tab) leaves the
+            # tab blank with no cached copy to fall back on. Its URL is
+            # mtime-stamped by serve_index, so a long cache can never go stale.
+            response.headers["Cache-Control"] = "public, max-age=604800, immutable"
+        else:
+            response.headers["Cache-Control"] = "no-store"
         return response
 
 
@@ -677,7 +685,7 @@ def serve_index() -> Response:
     """
 
     html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
-    for asset in ("style.css", "vendor/wavesurfer.min.js", "app.js"):
+    for asset in ("style.css", "vendor/wavesurfer.min.js", "app.js", "favicon.svg"):
         asset_path = FRONTEND_DIR / asset
         if asset_path.is_file():
             html = html.replace(f'"./{asset}"', f'"./{asset}?v={int(asset_path.stat().st_mtime)}"')
