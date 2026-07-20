@@ -67,6 +67,13 @@ doesn't, all else equal. Sample size is six pieces; revise as the corpus grows.
   pool of the key.
 - **Chords can be absent**: passages that are linear, planing, or one-chord
   vamps may carry no chord pills at all — an annotation explains instead.
+- **Repeats inherit their labels.** When a section repeats an earlier
+  section's cycle, the player often leaves it thinly labeled or fully blank —
+  the harmony is the previous section's, carried by ear, and sometimes the
+  section is not even marked as a repeat because it is obvious from the
+  notes. A blank stretch inside a repeated section means "same as before",
+  never "long passage with no chords or scales". Label density is highest in
+  the first statement of each cycle; read later choruses through the first.
 - **Roll annotations** mark: blue-note resolutions, bass walks ("G to Bb"),
   planing passages, breaths/caesuras, and honest uncertainty ("A?").
 
