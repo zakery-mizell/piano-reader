@@ -222,6 +222,7 @@ const el = {
   noPianoState: document.querySelector("#noPianoState"),
   openAnalysisButton: document.querySelector("#openAnalysisButton"),
   overallKeyInput: document.querySelector("#overallKeyInput"),
+  overallNotesInput: document.querySelector("#overallNotesInput"),
   playPauseButton: document.querySelector("#playPauseButton"),
   pianoKeys: document.querySelector("#pianoKeys"),
   pillRowRail: document.querySelector("#pillRowRail"),
@@ -266,7 +267,7 @@ const el = {
 };
 
 // Everything the user can edit, captured for undo.
-const UNDO_FIELDS = ["chord_track", "melody_track", "scale_track", "form_sections", "roll_annotations", "overall_key", "form", "notes", "note_events"];
+const UNDO_FIELDS = ["chord_track", "melody_track", "scale_track", "form_sections", "roll_annotations", "overall_key", "form", "overall_notes", "notes", "note_events"];
 const UNDO_STACK_LIMIT = 50;
 
 function editSnapshot() {
@@ -891,6 +892,7 @@ function bindSummaryInputs() {
   };
   bind(el.overallKeyInput, "overall_key", "Overall key updated.");
   bind(el.formInput, "form", "Form updated.");
+  bind(el.overallNotesInput, "overall_notes", "Notes updated.");
 }
 
 function bindPlaybackControls() {
@@ -1485,6 +1487,7 @@ async function saveCorrectionsToLibrary() {
         notes: getArray(state.result.notes),
         overall_key: state.result.overall_key ?? null,
         form: state.result.form ?? null,
+        overall_notes: state.result.overall_notes ?? null,
       }),
     });
     if (payload.result) {
@@ -1529,6 +1532,7 @@ function roundTime(value) {
 function renderSummary(result) {
   el.overallKeyInput.value = exactText(result.overall_key || "");
   el.formInput.value = exactText(result.form || "");
+  el.overallNotesInput.value = exactText(result.overall_notes || "");
 }
 
 // Resize a canvas only when its size actually changed. Assigning canvas.width
@@ -3849,6 +3853,7 @@ function exposeDebugSurface() {
     getDisplayedSummary: () => ({
       form: el.formInput.value,
       overall_key: el.overallKeyInput.value,
+      overall_notes: el.overallNotesInput.value,
     }),
     getResult: () => state.result,
     getSelectedPill: () => state.selectedPill,

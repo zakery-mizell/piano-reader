@@ -16,6 +16,9 @@ Required top-level fields:
 - `form`: nullable string; `null` means no confident form claim. When a repeating chord
   cycle is detected it reads like `repeating 8-chord cycle`; the 12-bar blues label takes
   precedence when the blues detector fires.
+- `overall_notes`: nullable free-text description of the whole piece (up to 4000
+  characters), written by the user in the browser's Notes field. Engines never
+  populate it.
 - `form_sections`: ordered high-level form blocks `{start_s, end_s, label}`. Labels are
   `Chorus 1`, `Chorus 2`, ... for a detected repeating cycle (or blues choruses), and fall
   back to neutral `Section 1`, `Section 2`, ... aligned to the harmonic `sections` when no
@@ -43,7 +46,8 @@ Required top-level fields:
   save/export time, and whether the note events are still the untouched
   transcription (`notes_read_only`; becomes `false` once notes are edited and
   saved). `chord_track`, `form_sections`, `melody_track`, `scale_track`,
-  `overall_key`, `form`, and (when edited) `notes` contain the user's corrections.
+  `overall_key`, `form`, `overall_notes`, and (when edited) `notes` contain the
+  user's corrections.
 - `detected_timelines`: optional preserved copy of the model-generated `chord_track`,
   `form_sections`, `melody_track`, and `scale_track` (created the first time
   corrections are saved), plus `notes` — the untouched transcription — preserved the

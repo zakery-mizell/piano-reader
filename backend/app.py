@@ -381,15 +381,15 @@ def _validate_notes(items: Any) -> list[dict[str, Any]]:
     return sorted(validated, key=lambda note: (note["onset_s"], note["pitch"], note["offset_s"]))
 
 
-def _validate_editable_text(payload: dict[str, Any], field: str, current: Any) -> str | None:
-    """Editable summary text (overall key, form): absent keeps the stored value."""
+def _validate_editable_text(payload: dict[str, Any], field: str, current: Any, *, max_chars: int = 80) -> str | None:
+    """Editable summary text (overall key, form, notes): absent keeps the stored value."""
     if field not in payload:
         return current if isinstance(current, str) or current is None else None
     value = payload.get(field)
     if value is None:
         return None
-    if not isinstance(value, str) or len(value.strip()) > 80:
-        raise ValueError(f"{field} must be null or a string of at most 80 characters")
+    if not isinstance(value, str) or len(value.strip()) > max_chars:
+        raise ValueError(f"{field} must be null or a string of at most {max_chars} characters")
     return value.strip() or None
 
 
@@ -564,6 +564,7 @@ def save_analysis_annotations(analysis_id: str, payload: dict[str, Any] = Body(.
             roll_annotations = result.get("roll_annotations", [])
         overall_key = _validate_editable_text(payload, "overall_key", result.get("overall_key"))
         form = _validate_editable_text(payload, "form", result.get("form"))
+        overall_notes = _validate_editable_text(payload, "overall_notes", result.get("overall_notes"), max_chars=4000)
         notes = _validate_notes(payload.get("notes")) if "notes" in payload else None
     except (OSError, ValueError) as exc:
         return _json_error(422, str(exc))
@@ -590,6 +591,7 @@ def save_analysis_annotations(analysis_id: str, payload: dict[str, Any] = Body(.
     result["roll_annotations"] = roll_annotations
     result["overall_key"] = overall_key
     result["form"] = form
+    result["overall_notes"] = overall_notes
     previously_edited = isinstance(result.get("annotation_metadata"), dict) and result["annotation_metadata"].get("notes_read_only") is False
     result["annotation_metadata"] = {
         "format": "piano-reader-analysis",

@@ -354,6 +354,7 @@ def test_saved_analysis_survives_restart_and_persists_annotations(
                     "melody_track": [{"label": "E", "start_s": 0.0, "end_s": 0.5}],
                     "overall_key": "C minor",
                     "form": "AAB",
+                    "overall_notes": "Slow minor blues.\nWatch the turnaround voicings in the last chorus.",
                 },
             )
             assert edited.status_code == 200, edited.text
@@ -361,9 +362,18 @@ def test_saved_analysis_survives_restart_and_persists_annotations(
             assert edited_result["melody_track"][0]["label"] == "E"
             assert edited_result["overall_key"] == "C minor"
             assert edited_result["form"] == "AAB"
+            assert edited_result["overall_notes"].startswith("Slow minor blues.")
             reread = await client.get(f"/api/analyses/{analysis_id}/result")
             assert reread.json()["melody_track"][0]["label"] == "E"
             assert reread.json()["overall_key"] == "C minor"
+            assert reread.json()["overall_notes"].endswith("last chorus.")
+
+            oversized_notes = await client.put(
+                f"/api/analyses/{analysis_id}/annotations",
+                json={**annotations, "overall_notes": "x" * 4001},
+            )
+            assert oversized_notes.status_code == 422
+            assert "overall_notes" in oversized_notes.json()["error"]
 
             deleted = await client.delete(f"/api/analyses/{analysis_id}")
             assert deleted.status_code == 200
