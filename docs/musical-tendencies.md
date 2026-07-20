@@ -1,59 +1,93 @@
 # Musical tendencies — guidance for cleaning up transcription analyses
 
-Derived from the six player-corrected analyses in the library (July 2026):
-Blues For Getting Lost, Selection Blues (b04b), Recording 560 (b05b), How
-Insensitive (277), Non Newtonian Density (320), Recording 527. Use these as
-priors when interpreting a new transcription — they describe what this player
-tends to do, so a reading that fits them should be preferred over one that
-doesn't, all else equal. Sample size is six pieces; revise as the corpus grows.
+Derived from the eleven player-corrected analyses in the library (2026-07-20):
+1008 Getting Lost, 1017 death march, 1062 world as it seems, 277 How
+Insensitive (cover), 295 true treasures, 320 Non Newtonian, 331x Behind The
+Sky, 332 blues, 434 blues sweet, 527 connecting/disconnecting, 560 lost
+memories. Use these as priors when interpreting a new transcription: a reading
+that fits them beats one that doesn't, all else equal. Support counts (n/11)
+say how hard to lean on each; counter-examples are named. Revise as it grows.
 
 ## Harmonic dialect
 
-1. **Blues chassis, modal engine.** Most pieces are blues-family forms, but
-   functional dominants are removed or replaced: plagal chains (bVII–IV–i),
-   sus4 and 6th chords where a V7 would go, dorian IV in minor keys. A V chord
-   is usually color or a pedal, not a leading-tone cadence.
-2. **Tritone / diminished-cycle root relations are the main tension device.**
-   Chords pair across a tritone or minor-third cycle: polychord panels
-   (Eb6 + A5+, Db6 + G7), tritone-sub chains in codas, side-slip neighbor
-   chords (bII, bIII, bVI around a blues tonic).
-3. **Whole-tone / b5 dominants at cadence points.** D7#4, C7#4#5b7, E7b5b9,
-   F7b5, 9b5 voicings — expect flattened/raised fifths on dominants,
-   especially approaching an ending.
-4. **Resolution by absorption, not departure.** The tritone tension tends to
-   resolve by becoming lydian color over the tonic ("Bb Lydian #4 as
-   Resolution", lydian dominant over a pastoral cycle) rather than by
-   classical voice-leading.
-5. **Mutable-degree toggles as a story device.** b3→3, b9→9, +6↔m6
-   ("Resolving Bb to B", "Transforming Eb to E", "Switch Gm+6 and Gm+m6").
-   A single chromatic pair flickering between flat and natural is often the
-   point of a passage — label the resolution moment, not just the scales.
-6. **6th chords are the default major color.** C6, G6, D6, Eb6, Bb6, B6
-   appear constantly; a 6th chord is more likely than maj7 when both fit.
-7. **Endings dissolve.** Open, usually thirdless closes: bare octaves/fifths
-   (E–B; G–D–A as "G2"), stacked-triad blurs, register sinking, no cadence.
-   Only covers of standards cadence conventionally.
+1. **Blues chassis, modal engine.** 6/11 are blues by name; the dialect holds
+   on every original. Functional dominants are removed, masked, or apologized
+   for: the ten originals contain exactly one uncovered V→I (434's ii-V-I,
+   annotated "I am surprised"). 332 masks V as a backdoor Ab7 over the V root
+   in the bass; 527 whole-tones both cadence dominants; 560's V7 resolves
+   deceptively to IV (D7→C6). Expect sus4/6th chords at V stations and dorian
+   major-IV in minor keys (1008, 1017, 331x). Only the cover (277) uses
+   front-door dominants.
+2. **The signature cadence is the double-plagal chain bVII–IV–i** (5/11):
+   D–A–Em (1008), Gb–Db–Abm (331x), Fm–Eb–Bb (295), G–Bb–Dm–Am via a
+   Neapolitan bend (1062), Cm7–G6–Dm with bVII *minor* (1017). It survives
+   every abstraction level; when a cadence is ambiguous, try this shape first.
+3. **Tritone / diminished-axis root relations are the main tension device**
+   (6/11). Side-slip neighbor triads harmonize the blue notes (Ab/Bb/Eb around
+   G in 527, Bb around A in 1062, Gm against E in 1008); polychord panels pair
+   roots a tritone apart and resolve down a minor third *without leaving the
+   shared dim7 axis* (320: Eb6+A5+ → C6 on C–Eb–F#–A; Db6+G7 → Bbmaj7 on
+   Bb–Db–E–G); tritone-sub chains own the coda of 277.
+4. **Whole-tone / b5 dominants at cadence points** (4/11): D7#4 → C7#4#5b7
+   closing 527, F9#5-drop-7 closing 332's first section, the
+   F7b5/E7b5b9/Bb6b5 chain in 277's coda, D7alt colors in 560.
+5. **Resolution by absorption: the tonic-diminished / lydian close** (4/11).
+   Final tonics absorb the tritone rather than expelling it. A dim7 on the
+   tonic contains the #4 and 6, so "resolving on the diminished" and
+   "resolving on the lydian" are the same notes — 332's ending annotation says
+   so outright; also 320 ("Bb Lydian #4 as Resolution"), 331x (ends on the
+   #4), 560. The resolution color often previews mid-form (332's
+   "Foreshadowing" pill; 320's Bb-major melody over the Db6+G7 panel).
+6. **One mutable-degree toggle per piece, as the plot** (9/11): Bb→B (1008),
+   Ab→A (434), Eb→E (560), E↔Eb as an entire section (527), 4→minor-4 (332),
+   b3→3 inside "Abm9 to Adim" (331x), A→Ab (295), C6 for the chart's Cm6
+   (277), a "D7" label over played F naturals (1017). Label the resolution
+   moment, not just the scales. 1062 and 320 sit out (side-slips/panels instead).
+7. **6th chords are the default major color** (9/11; a 6th chord is likelier
+   than maj7 when both fit), and Barry Harris sixth-diminished machinery runs
+   underneath (5/11): 295's Gdim and Bbdim pills are the *same* dim7 — F6's
+   companion — in two inversions, and its "Emin7b5 (Gmin6)" label writes the
+   m7b5=m6 equivalence out; 527 toggles Gm+6/Gm+m6; 331x transforms Abm9 to
+   Adim. A dim or m7b5 near a 6th chord is usually this system, not viiº/ii.
+8. **Endings dissolve** (10/11): bare fifths or thirdless add-2s (E–B in 1008,
+   F–C in 295, "G2" in 527, "F2" in 434), stacked-triad blurs ("Dm + Em" in
+   1017), rootless tonic-dim/#4 sonorities (332, 331x), drone sinks (560,
+   320, 1062). Only the cover (277) cadences conventionally.
 
 ## Melodic habits
 
-- **Pentatonic plus one color note** is the standard cell, named from the
-  major-pentatonic root even in minor contexts: "G major pentatonic + C",
-  "C Pent (+5)", "G Pent + 4th", "Fmin Pent + 7".
-- Custom tetratonic cells appear at climaxes (D–E–A–B; D–Eb–A–Bb as
-  chromatic-mediant planing shells).
-- Climax = register cascade (a fast run spanning most of the keyboard),
-  usually late in the piece, followed by dissolution.
+- **Pentatonic plus one color note** is the standard cell (6/11), usually
+  named from the major-pentatonic root even in minor contexts: "G major
+  pentatonic + C", "C Pent (+5)", "G Pent + 4th", "Fmin Pent + 7". 434 is the
+  one piece with wall-to-wall scale pills (a strict per-chord pentatonic
+  system); everywhere else pills mark deviations only.
+- **A second naming register: lydian parents** (5/11). Scales and even chords
+  are named as a lydian scale over a bass — "F Lyd/G", "Gb Lyd / Eb" (= Ebm),
+  "C Lyd/F#", "Bb Lydian Dominant / C" (332, 331x, 434, 560, 320's
+  annotations). If a piece's other pills use this register, prefer it.
+- Custom tetratonic cells (D–E–A–B; D–Eb–A–Bb; 295's descending tetrads) show
+  up in 2/11 so far (560, 295) — climax in one, coda in the other. Weak prior.
+- Climax-by-register-cascade holds only in the two long-form pieces (1017's
+  D1–C6 sweep, 560's planing peak); 1062 is deliberately flat — no climax at
+  all. Demoted: expect a cascade only past the ~90-second scale.
 
 ## Form habits
 
-- Few, long sections: 3–4 per piece (Head / Chorus 1 / Chorus 2 / Ending,
-  or Section 1–3 + Cadence). Phrase-level events are not sections.
-- Elastic bar lengths over a steady harmonic cycle; choruses of unequal
-  duration are normal. Track the harmonic cycle, not a beat grid.
-- Turnaround figures (e.g. D7→C6) are connective tissue *between* sections
-  and belong to none of them.
+- Few, long sections: 3–4 per piece (9/11; 295 is a single-section miniature,
+  331x a stated form + repeat). Phrase-level events are not sections.
+- Elastic bar lengths over a steady harmonic cycle: bars stretch freely while
+  the chorus level often stays near-equal (560's choruses 33.4 s and 32.9 s;
+  434 stretches one 12-bar to ~54 s). Counter-examples: 1062 and 331x keep an
+  almost regular grid. Track the harmonic cycle, not a beat grid.
+- **Form-start ambiguity is deliberate** (stated in 4/11 notes fields: 1062,
+  560, 1017, 434 — "confuse where the form starts"). Expect fake tonic
+  landings mid-cycle (1062's bIII→i at bars 7–8); don't segment on an arrival
+  the cycle contradicts.
+- Turnaround figures as connective tissue *between* sections, belonging to
+  none (560's D7→C6) — one piece so far; keep as a weak prior.
 - Roughly one "experiment" per section: each pass over the cycle tries a
-  different superimposition or color.
+  different superimposition, color, or cadence treatment (560's per-chorus
+  program; 332's masked → repeated → confessed-then-transcended cadence).
 
 ## Labeling conventions (write pills the way the player does)
 
