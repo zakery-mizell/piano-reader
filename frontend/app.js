@@ -913,11 +913,21 @@ function bindPlaybackControls() {
   });
 
   el.playPauseButton.addEventListener("click", async () => {
-    if (!state.waveSurfer) {
+    const waveSurfer = state.waveSurfer;
+    if (!waveSurfer) {
       return;
     }
     try {
-      await state.waveSurfer.playPause();
+      if (waveSurfer.isPlaying() && playbackPipelineStalled()) {
+        // The media element claims to be playing but its clock has been frozen
+        // for over a second — a wedged pipeline (e.g. a seek raced a starting
+        // play()). A plain toggle would "pause" dead air and look like a broken
+        // button; restart playback cleanly instead.
+        waveSurfer.pause();
+        await waveSurfer.play();
+      } else {
+        await waveSurfer.playPause();
+      }
       syncPlaybackUi();
     } catch (error) {
       showError("Playback error", exactText(error?.message || error));
@@ -3526,6 +3536,14 @@ function resetSmoothClock() {
   state.smoothClock = null;
 }
 
+// True when the media element claims to be playing but its clock has not moved
+// in over a second. Local files never stall that long legitimately, so this
+// always means a wedged pipeline that needs a clean pause + play.
+function playbackPipelineStalled() {
+  const clock = state.smoothClock;
+  return Boolean(clock) && performance.now() - clock.rawAt > 1200;
+}
+
 function stopPlayheadLoop() {
   state.playheadLoopActive = false;
   if (state.playheadFrame !== null) {
@@ -3566,7 +3584,11 @@ function loadWaveform(audioUrl) {
     container: el.waveform,
     cursorColor: "#f05d5e",
     cursorWidth: 2,
-    dragToSeek: true,
+    // Near-immediate: wavesurfer's default 200ms drag-seek debounce leaves a
+    // timer that can fire AFTER a quick scrub-then-play, seeking mid-spin-up
+    // and wedging the audio pipeline (play "does nothing"). 25ms still
+    // coalesces drag moves but always lands before a human reaches Play.
+    dragToSeek: { debounceTime: 25 },
     height: 72,
     interact: true,
     normalize: true,
