@@ -7386,13 +7386,13 @@
       "label": "C6"
     },
     {
-      "start_s": 2.04,
-      "end_s": 5.0,
+      "start_s": 2.08,
+      "end_s": 5.04,
       "label": "Gmaj"
     },
     {
       "start_s": 5.04,
-      "end_s": 5.624,
+      "end_s": 5.67,
       "label": "D7"
     },
     {
@@ -7442,11 +7442,11 @@
     },
     {
       "start_s": 26.75,
-      "end_s": 27.963,
+      "end_s": 27.93,
       "label": "C6"
     },
     {
-      "start_s": 27.963,
+      "start_s": 27.93,
       "end_s": 35.24,
       "label": "Em"
     },
@@ -10453,7 +10453,7 @@
   "annotation_metadata": {
     "format": "piano-reader-analysis",
     "version": 1,
-    "saved_at": 1784545723.235191,
+    "saved_at": 1784585915.599673,
     "notes_read_only": false
   },
   "overall_notes": "Very airy. Wanted to have 3 chords repeating, but without it being clear when the form begins. \nHolding chords arbitrarily long to play a melodic idea. Lots of tetra"
