@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinalEncore MIDI export</title>
+<style>body{font:17px/1.55 system-ui,sans-serif;max-width:44rem;margin:4rem auto;padding:0 1rem;color:#202630}button{font:inherit;padding:.5rem 1rem}pre{white-space:pre-wrap}h1{line-height:1.15}</style>
+<h1>FinalEncore MIDI export</h1>
+<p>Open this file in Edge or Chrome on Windows. Choose your <strong>piano-reader</strong> project folder. The exporter reads saved analyses, writes the edited notes to <strong>midi-exports</strong>, and creates <strong>finalencore-renders</strong> for your audio.</p>
+<button id="export">Choose project and export MIDI</button>
+<pre role="status" id="status"></pre>
+<p><a href="https://momomonga-audio.booth.pm/items/9305686">Download FinalEncore from the creator</a>. Choose the free edition (無料版). In the standalone app, open an exported MIDI file and let the physical piano finish calculating before playing or exporting audio.</p>
+<script>
+function encodeMidi(notes) {
+  const events = [];
+  const clamp = (value, low, high) => Math.min(high, Math.max(low, Math.round(value)));
+  for (const note of notes) {
+    const { pitch, onset_s, offset_s, velocity = 80 } = note;
+    if (![pitch, onset_s, offset_s, velocity].every(Number.isFinite)) {
+      throw new Error("A note contains a missing or invalid number.");
+    }
+    const start = Math.max(0, Math.round(onset_s * 1000));
+    const end = Math.max(start + 20, Math.round(offset_s * 1000));
+    const key = clamp(pitch, 0, 127);
+    events.push([start, 0x90, key, clamp(velocity, 1, 127)], [end, 0x80, key, 0]);
+  }
+  events.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  // At 120 BPM, 500 ticks per quarter note gives one tick per millisecond.
+  const track = [0, 0xff, 0x51, 3, 7, 0xa1, 0x20, 0, 0xc0, 0];
+  let previous = 0;
+  for (const [time, status, key, velocity] of events) {
+    let delta = time - previous;
+    if (delta > 0x0fffffff) throw new Error("Gap exceeds the MIDI time limit.");
+    const encoded = [delta & 127];
+    while ((delta = Math.floor(delta / 128)) > 0) encoded.unshift((delta & 127) | 128);
+    track.push(...encoded, status, key, velocity);
+    previous = time;
+  }
+  track.push(0, 0xff, 0x2f, 0);
+  const size = track.length;
+  const header = Uint8Array.of(77, 84, 104, 100, 0, 0, 0, 6, 0, 0, 0, 1, 1, 244,
+    77, 84, 114, 107, size >>> 24, size >>> 16, size >>> 8, size);
+  const midi = new Uint8Array(header.length + size);
+  midi.set(header);
+  midi.set(track, header.length);
+  return midi;
+}
+const button = document.getElementById("export");
+const statusText = document.getElementById("status");
+async function readJson(dir, name) {
+  const handle = await dir.getFileHandle(name);
+  return JSON.parse((await (await handle.getFile()).text()).replace(/^\uFEFF/, ""));
+}
+async function identical(file, bytes) {
+  if (file.size !== bytes.length) return false;
+  const prior = new Uint8Array(await file.arrayBuffer());
+  return bytes.every((b, i) => b === prior[i]);
+}
+async function saveMidi(out, stem, id, bytes) {
+  // Retain existing versions and handwritten MIDI files across repeated exports.
+  for (let attempt = 0; ; attempt++) {
+    const suffix = attempt === 0 ? "" : attempt === 1 ? "-" + id : "-" + id + "-" + attempt;
+    const name = stem + suffix + ".mid";
+    try {
+      const existing = await out.getFileHandle(name);
+      if (await identical(await existing.getFile(), bytes)) return name + " (already exported)";
+      continue;
+    } catch (error) {
+      if (error.name !== "NotFoundError") throw error;
+    }
+    const handle = await out.getFileHandle(name, {create:true});
+    const stream = await handle.createWritable();
+    await stream.write(bytes);
+    await stream.close();
+    if (!await identical(await handle.getFile(), bytes)) throw new Error("Write verification failed: " + name);
+    return name;
+  }
+}
+button.onclick = async () => {
+  button.disabled = true;
+  statusText.textContent = "";
+  const log = line => { statusText.textContent += line + "\n"; };
+  try {
+    const project = await window.showDirectoryPicker({mode:"readwrite"});
+    const analyses = await (await project.getDirectoryHandle("analysis-output")).getDirectoryHandle("api");
+    const out = await project.getDirectoryHandle("midi-exports", {create:true});
+    await project.getDirectoryHandle("finalencore-renders", {create:true});
+    let songs = 0, notes = 0;
+    for await (const [id, dir] of analyses.entries()) {
+      if (dir.kind !== "directory") continue;
+      try {
+        const result = await readJson(dir, "result.json");
+        if (!result.notes?.length) { log(id + ": no notes"); continue; }
+        let filename = id;
+        try { filename = (await readJson(dir, "metadata.json")).original_filename || id; }
+        catch (error) { if (error.name !== "NotFoundError") throw error; }
+        let stem = filename.split(/[\\/]/).pop().replace(/\.[^.]+$/, "").replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").slice(0, 160).replace(/[ .]+$/, "") || id;
+        if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(stem)) stem = "_" + stem;
+        log(await saveMidi(out, stem, id, encodeMidi(result.notes)));
+        songs++; notes += result.notes.length;
+      } catch (error) { log(id + ": " + error.message); }
+    }
+    log(songs + " songs, " + notes + " notes. Open midi-exports in FinalEncore.");
+  } catch (error) {
+    log(error.name === "AbortError" ? "Export cancelled." : error.message);
+  } finally { button.disabled = false; }
+};
+</script></html>
